@@ -118,6 +118,20 @@ for (const { name, path, previous, late, rooted } of [
     });
   }
 
+  for (const close of ["닫기", "Escape"]) test(`내용 교체로 내부 버튼이 사라져도 ${close} 후 처음 연 곳으로 돌아간다`, async ({ page }) => {
+    await enter(page);
+    const opener = button(page, "첫 장소");
+    await opener.press("Enter");
+    const change = button(page, "상세에서 바꾸기");
+    await change.press("Enter");
+    await expect(change).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "둘째 장소" })).toBeFocused();
+    if (close === "Escape") await page.keyboard.press("Escape");
+    else await button(page, "닫기").click();
+    await expect(opener).toBeFocused();
+    await expectNoTrace(page);
+  });
+
   test("빠르게 두 번 눌러도 두 단계만 닫는다", async ({ page, browserName }) => {
     await open(page);
     await button(page, "날씨 보기").click();
@@ -126,8 +140,7 @@ for (const { name, path, previous, late, rooted } of [
     await expectNoTrace(page);
   });
 
-  for (const gap of [0, 10, 20, 30, 100]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Firefox와 WebKit은 정리하는 이동이 끝나기 전에 온 뒤로 가기를 하나로 합친다. 기기가 느리면 100ms도 겹친다.");
+  for (const gap of [0, 10, 20, 30, 100]) test(`닫고 ${gap}ms 뒤에 누른 뒤로 가기는 이전 페이지로 간다`, async ({ page }) => {
     await open(page);
     await expectSettledAt(page, 1);
     await page.evaluate(wait => {
@@ -251,7 +264,7 @@ for (const { name, path, previous, late, rooted } of [
     await expect(page).toHaveURL(new RegExp(previous));
   });
 
-  for (const wait of [0, 10, 20, 60]) test(`위 창을 닫고 ${wait}ms 뒤에 누른 뒤로 가기는 남은 창을 닫거나 기록을 지킨다`, async ({ page, browserName }) => {
+  for (const wait of [0, 10, 20, 60]) test(`위 창을 닫고 ${wait}ms 뒤에 누른 뒤로 가기는 남은 창만 닫는다`, async ({ page }) => {
     await open(page);
     await button(page, "날씨 보기").click();
     await expectSettledAt(page, 2);
@@ -261,11 +274,6 @@ for (const { name, path, previous, late, rooted } of [
     }, wait);
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
-    // Firefox와 WebKit은 두 이동을 하나로 합치기도 한다. Chromium은 한 번에 남은 상세까지 닫아야 한다.
-    if (browserName !== "chromium" && await sheet(page).count()) {
-      await expectSettledAt(page, 1);
-      await page.goBack();
-    }
     await expectNoTrace(page);
   });
 
@@ -329,7 +337,7 @@ for (const { name, path, previous, late, rooted } of [
     await expectNoTrace(page);
   });
 
-  for (const gap of [30, 180]) test(`확인 창이 뜨고 ${gap}ms 뒤에 다시 뒤로 가도 쓰던 내용이 남는다`, async ({ page }) => {
+  for (const gap of [0, 30, 180]) test(`확인 창이 뜨고 ${gap}ms 뒤에 다시 뒤로 가도 쓰던 내용이 남는다`, async ({ page }) => {
     await enter(page);
     await button(page, "입력 창 열기").click();
     const input = page.getByRole("textbox", { name: "이름" });
@@ -379,12 +387,32 @@ for (const { name, path, previous, late, rooted } of [
     await expectNoTrace(page);
   });
 
+  test("입력 창을 그린 첫 차례에 배경을 눌러도 닫힌다", async ({ page }) => {
+    await enter(page);
+    // 마우스 명령을 보내는 동안 Radix의 타이머가 끝나지 않도록 삽입 직후에 누른다.
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+        if (!overlay) return;
+        observer.disconnect();
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          overlay.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+        }
+        document.body.dataset.overlayClicked = "yes";
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await button(page, "입력 창 열기").click();
+    await expect(page.locator("body")).toHaveAttribute("data-overlay-clicked", "yes");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expectNoTrace(page);
+  });
+
   test("바깥을 눌러 닫아도 기록이 남지 않는다", async ({ page }) => {
     await enter(page);
     await button(page, "입력 창 열기").click();
-    // Radix는 창을 그린 다음 차례(setTimeout)부터 바깥 누르기를 듣는다. 초점이 창으로 온 뒤 그 차례가 지나기를 기다린다.
+    // 일반 마우스로도 같은 경로가 동작하는지 확인한다.
     await expect(page.getByRole("textbox", { name: "이름" })).toBeFocused();
-    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve)));
     await page.mouse.click(5, 5);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectNoTrace(page);

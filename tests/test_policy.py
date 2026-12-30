@@ -104,6 +104,18 @@ class GateShapeTests(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertIn("skippable", "".join(self.problems(old, new)))
 
+    def test_skippable_rejects_duplicate_or_unavailable_rules_before_ci(self):
+        row = "            backend-tests: backend\n"
+        for new in (row + row, "            backend-tests: image\n" + row, "            changes: backend\n"):
+            with self.subTest(new=new):
+                self.assertIn("skippable", "".join(self.problems(row, new)))
+        for missing in ("changes", "backend-tests"):
+            with self.subTest(missing=missing):
+                needs = ", ".join(job for job in ("changes", "policy", "backend-tests") if job != missing)
+                errors = self.problems("needs: [changes, policy, backend-tests]", f"needs: [{needs}]",
+                                       ("live-e2e", missing))
+                self.assertIn("skippable", "".join(errors))
+
     def test_one_line_and_repeated_jobs_are_errors(self):
         for new in ("  extra: {runs-on: x, continue-on-error: true}\n  gate:\n", "  gate:\n    runs-on: x\n  gate:\n"):
             with self.subTest(new), self.assertRaises(policy.ConfigError):

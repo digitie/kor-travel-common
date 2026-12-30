@@ -71,6 +71,7 @@ function Contracts() {
         </DetailSheetHeader>
         <DetailSheetBody>
           {weather ? <Weather onClose={() => setWeather(false)} /> : <>
+            {place === "첫 장소" && <button type="button" onClick={() => pick("둘째 장소")}>상세에서 바꾸기</button>}
             <Link href={`${path}/next`}>다음 페이지로</Link>
             <button type="button" onClick={() => { setPlace(undefined); router.push(`${path}/next`); }}>닫고 이동</button>
             <button type="button" onClick={() => { setPlace(undefined); router.push(`${path}/next?day=`); }}>닫고 날짜로 이동</button>

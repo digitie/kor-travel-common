@@ -47,7 +47,7 @@ backend/tests/**
 ## 수용 기준
 
 - [x] 인프라 재시도 sensor가 1개이고 그 sensor의 대상 job이 바꾸기 전 3개와 같다(시험).
-- [ ] `backend` job이 통과한다.
+- [x] `backend` job이 통과한다.
 - [ ] 배포 뒤 옛 sensor가 목록에 없다. 확인하지 못하면 `NOT_RUN(배포)`.
 
 ## 검증 명령
@@ -68,3 +68,7 @@ cd backend && uv sync --locked --extra dev && uv run pytest -q
 
 - Manager와 배포 도구가 양방향 전환을 지원하는지 먼저 확인한다. 세 센서의 원래 상태가 서로 다르면 합치지 않는다.
 - 기본값이 RUNNING인 과거 이미지로 직접 돌아가면 새 이름이 교체 중 실행될 수 있어 Manager가 거부한다. 동일한 Common 핀에 분리 센서 세 개를 명시적으로 STOPPED로 등록한 복귀 후보를 함께 준비한다. 배포 도구로 수집을 멈추고 후보로 교체한 다음 기록된 상태를 복원한다.
+
+## 2026-12-30 배포 전 증거
+
+[Transport #491](https://github.com/digitie/kor-travel-transport/pull/491)에서 backend-tests 1~4와 backend, gate가 통과했다. [Manager #795](https://github.com/digitie/kor-travel-docker-manager/pull/795)도 병합했다. 배포 전 저장 상태에는 기존 센서 3개가 켜져 있고 통합 센서는 없었다. 실제 교체 전 이 상태를 다시 읽고, 교체 뒤 같은 활성 상태를 확인해야 한다. 운영 전환은 이번 패키지 버전 고정에 포함하지 않는다.

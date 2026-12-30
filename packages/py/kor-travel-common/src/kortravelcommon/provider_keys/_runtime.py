@@ -44,6 +44,8 @@ REFRESH_SECONDS: Final = 30.0
 #: 읽기 한 번과 쓰기 한 번의 상한(초). 동기 쪽의 연결 상한은 앱의 engine이 정한다.
 READ_TIMEOUT_SECONDS: Final = 5.0
 WRITE_TIMEOUT_SECONDS: Final = 10.0
+#: 30초 경계에서 읽기를 시작하면 완료 시각이 늦어진다. 다음 조회의 시간도 남긴다.
+_CACHE_SECONDS: Final = REFRESH_SECONDS - READ_TIMEOUT_SECONDS
 #: 읽지 못했을 때 다시 읽기까지의 간격(초).
 RETRY_SECONDS: Final = 5.0
 #: ``watch``가 읽는 간격(초). 읽는 시간을 더해도 ``REFRESH_SECONDS``를 넘지 않는다.
@@ -190,7 +192,7 @@ class _Keys:
                 blocked[name] = code
         before, self._now = self._now, _Snapshot(values, blocked, rows)
         self._seen |= set(values.values())
-        self._due_at = started + REFRESH_SECONDS
+        self._due_at = started + _CACHE_SECONDS
         self._read_failed = False
         if blocked and blocked != before.blocked:
             _LOG.warning(
@@ -261,12 +263,12 @@ class ProviderKeys(_Keys):
         self._lock = threading.Lock()
 
     def get(self, name: str) -> str | None:
-        """외부 호출 직전에 쓸 값. 30초가 지났으면 다시 읽는다. 결과는 :meth:`peek`과 같다."""
+        """외부 호출 직전에 쓸 값. 캐시 유효 시간이 지났으면 다시 읽는다. 결과는 :meth:`peek`과 같다."""
         self.refresh()
         return self.peek(name)
 
     def refresh(self, *, force: bool = False) -> Changed:
-        """지난 읽기에서 30초가 지났으면(또는 ``force``) 다시 읽고 바뀐 이름을 돌려준다.
+        """지난 읽기 시작 후 25초가 지났으면(또는 ``force``) 다시 읽고 바뀐 이름을 돌려준다.
 
         DB 오류는 던지지 않는다. 한 번 읽은 뒤에는 마지막 값을 쓰고, 처음이면 계속 막아 둔다.
         """
@@ -383,7 +385,7 @@ class AsyncProviderKeys(_Keys):
         self._lock = asyncio.Lock()
 
     async def get(self, name: str) -> str | None:
-        """외부 호출 직전에 쓸 값. 30초가 지났으면 다시 읽는다. 결과는 :meth:`peek`과 같다."""
+        """외부 호출 직전에 쓸 값. 캐시 유효 시간이 지났으면 다시 읽는다. 결과는 :meth:`peek`과 같다."""
         await self.refresh()
         return self.peek(name)
 

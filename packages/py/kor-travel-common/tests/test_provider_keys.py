@@ -136,8 +136,15 @@ def test_limit_counts_from_the_start_of_the_read() -> None:
 
     keys._read = slow
     keys.refresh()
-    assert keys._due_at == _runtime.REFRESH_SECONDS
-    assert _runtime.WATCH_SECONDS + _runtime.READ_TIMEOUT_SECONDS <= _runtime.REFRESH_SECONDS
+    # 첫 읽기와 다음 읽기가 각각 4초 걸려도 30초 안에 두 번째 읽기가 끝나야 한다.
+    assert _runtime.REFRESH_SECONDS == 30
+    now = 24.9
+    keys.refresh()
+    assert now == 24.9
+    now = 25.0
+    keys.refresh()
+    assert now == 29.0
+    assert _runtime.WATCH_SECONDS + 2 * _runtime.READ_TIMEOUT_SECONDS <= _runtime.REFRESH_SECONDS
 
 
 def test_settings_bridge_blanks_first_and_keeps_environment() -> None:

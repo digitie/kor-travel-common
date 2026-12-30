@@ -23,12 +23,12 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 
 - [x] 조사 결과와 다시 재는 도구 `tools/ci_timing.py`
 - [x] 1. Python 3.12 통일(앱별 `claude/python-312` PR, common은 #308)
-- [ ] 2. 정책 검사를 job 하나로 묶기. 공용 부분(`policy-check.yml`)은 만들었다. 앱에는 Python 1.11.0 발행 뒤 의존성 기준을 맞추는 PR에서 켠다. common 자체 회귀는 소비자 쪽에서 돌리지 않는다.
-- [ ] 3. 2와 같은 검사를 push 전에 돌리는 `tools/policy.py`. 앱 적용이 남았다.
-- [ ] 4. 늘 끝나는 집계 `gate`. 판정과 시험을 만들고 common PR에 적용했다. 앱 적용과 pinvi workflow 통합이 남았다. 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다.
+- [ ] 2. 앱 8곳에서 `policy / check`가 통과했다. 별도로 남은 같은 검사를 대조해 중복만 제거한다.
+- [x] 3. 8개 앱의 정책 파일로 CI와 push 전 로컬 검사가 같은 `tools/policy.py`를 사용한다. 아래에서 다시 실행한 로컬 범위는 gate 구성이다.
+- [x] 4. Common과 소비 앱 8곳에 집계 `gate`를 적용했다. Pinvi는 aggregate-ci.yml에서 모은다. 필수 검사 설정은 별도다. 절차는 [CI policy와 gate](../runbooks/ci-gate.md)에 있다.
   - [x] 다른 PR 위에 쌓은 PR의 조각 검사와 앱 자체 검사를 PR의 base와 main 둘 다와 비교하기. 손으로 돌린 `gate`는 필수 검사로 쓰이지 않는 것을 확인했다.
   - [ ] 앱이 범위를 줄일 때 base가 기본 branch인지 가리는 것을 `policy`가 확인하기. 지금은 앱마다 시험으로 고정한다.
-- [ ] 5. Map 통합·단위 시험 나누기
+- [x] 5. Map 단위·API·통합 시험을 나눴다. API와 통합은 각각 두 조각이다.
 - [ ] 6. transport, weather, pinvi 백엔드 시험의 병렬 실행과 조각 균형
 - [ ] 7. main에서만 캐시 저장
 - [ ] 8. 남은 중복 제거
@@ -46,7 +46,7 @@ PR을 올리고 모든 검사가 끝날 때까지의 시간을 모든 저장소�
 ## 수용 기준
 
 - [ ] 변경 전후에 모은 시험 개수가 같다. 나눈 조각의 합이 전체 목록과 같다.
-- [ ] `gate`가 앞 job의 실패, 취소, 예상하지 않은 건너뜀에서 실패하는 것을 시험으로 고정한다.
+- [x] `gate`가 앞 job의 실패, 취소, 예상하지 않은 건너뜀에서 실패하는 것을 시험으로 고정한다.
 - [ ] 단계마다 `tools/ci_timing.py`로 다시 재고 표본 수와 함께 남긴다.
 - [ ] 순서 1~5가 끝난 뒤 저장소별 중앙값과 p90을 다시 재고, 순서 6이 끝난 뒤 목표와 비교한다.
 
@@ -74,3 +74,38 @@ python tools/ci_timing.py report --data <폴더>
 ## 2026-12-30 추가 확인 (PR #377)
 
 앞 job 실패·취소·예상하지 않은 생략을 막는 gate 회귀 기준을 충족했다. 소비 앱 8곳 작업본에서 policy-check와 gate가 연결됐고 구성 검사도 통과했다. Pinvi는 aggregate-ci.yml을 쓴다. 12월 25~29일 UTC 첫 시도 성공 PR 258묶음의 중앙값은 10.2분, p90은 17.0분이다. 소비 앱 208묶음의 기존 집계는 유지한다. Common은 UTC 마감까지 5건을 보태 50건 16.2 / 21.1분으로 갱신한다. Map 14.6 / 17.2분, Transport 13.1 / 15.9분도 목표 미달이다. [#372의 Next 검증](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162910504773)은 1,212초였다. 공용 분할 도구 9개가 앱 PR에 포함되는지, Map을 포함한 전체 시험 집합이 동일한지, 단계 6 후 저장소별 시간이 목표에 드는지 확인한다. 유지자의 필수 검사 전환은 별도로 진행한다.
+
+## 2026-12-30 병합된 소비 앱의 실제 CI
+
+**진행 중.** 병합 PR의 최종 head에서 `policy / check`와 `gate`가 모두 성공했다. 각 커밋에서 정책 파일과 workflow를 추출해 Common의 `tools/policy.py --root <앱> --gate-only`도 8곳 모두 통과했다. Geo를 뺀 7곳의 `scripts/_common/ci_changed_paths.py`와 Forest·Transport의 `scripts/_common/shard_tests.py`는 **9개 모두 커밋에 포함**됐고 Common `ed28d2e` 원본과 바이트가 같다.
+
+| 병합 PR | PR head | 집계 실행 | 첫 시도 묶음(초) |
+|---|---|---|---:|
+| Map #1746 | `681e5b3f` | [CI](https://github.com/digitie/kor-travel-map/actions/runs/52657074584) | 1,392 |
+| Transport #491 | `9ac8e259` | [CI](https://github.com/digitie/kor-travel-transport/actions/runs/52661366475) | 932 |
+| Weather #440 | `8c41e169` | [CI](https://github.com/digitie/kor-travel-weather/actions/runs/52654867727) | 949 |
+| Pinvi #1003 | `caa02947` | [집계](https://github.com/digitie/pinvi/actions/runs/52657983614) | 932 |
+| Forest #63 | `f4b2fa32` | [CI](https://github.com/digitie/kor-travel-forest/actions/runs/52654867288) | 659 |
+| Geo #745 | `f5eed326` | [CI](https://github.com/digitie/kor-travel-geo/actions/runs/52654866477) | 501 |
+| Concierge #381 | `4386f1a2` | [CI](https://github.com/digitie/kor-travel-concierge/actions/runs/52654869878) | 544 |
+| Manager #795 | `e133993b` | [CI](https://github.com/digitie/kor-travel-docker-manager/actions/runs/52654867331) | 447 |
+
+`tools/ci_timing.py report`로 같은 head의 PR 실행을 생성 간격 120초로 묶었다. 앱당 1건, 합계 8건의 중앙값 13.3분, p90 18.0분이다. Forest는 CI 하나의 592초와 병렬 workflow까지 포함한 659초를 구분한다. 표본이 작아 단계별 효과나 저장소별 장기 목표 달성으로 해석하지 않는다. 7일 관측은 후속이다.
+
+### 분할 전 목록과 조각 검증
+
+- Map·Forest·Transport에서 GitHub artifact 12개의 SHA-256을 대조하고 수집 목록과 실행 기록을 다시 읽었다. 각 조각의 전체 수집 목록이 순서까지 같았고, 조각별 `record.json`의 `executed`를 합친 시험 ID별 횟수가 원본과 같았다. 누락·중복·추가 각 0건이다. setup에 들어간 생략 시험도 기록된다.
+- Map [API](https://github.com/digitie/kor-travel-map/actions/runs/52657074584/job/162959118106)는 921 + 1,222 = 2,143건, [통합](https://github.com/digitie/kor-travel-map/actions/runs/52657074584/job/162966045890)은 632 + 1,663 = 2,295건이다. [단위·Dagster](https://github.com/digitie/kor-travel-map/actions/runs/52657074584/job/162956145004)는 각각 5,230 통과·7 생략, 1,388 통과·1 생략이다.
+- [Forest](https://github.com/digitie/kor-travel-forest/actions/runs/52654867288/job/162952995012)는 4조각 1,837건, [Transport](https://github.com/digitie/kor-travel-transport/actions/runs/52661366475/job/162977214720)는 runner 4개에 worker 3개씩 5,184건이다. Transport의 worker 실행 시간은 240~584초로 가장 긴 조각이 평균의 1.40배다.
+- [Weather](https://github.com/digitie/kor-travel-weather/actions/runs/52654867727/job/162948782001)는 수집과 세 조각 합이 3,999건이고 실제 통과 수도 1,681 + 1,065 + 1,253건이다. 수집 시각이 들어간 매개변수 ID를 빼고 이름별 횟수와 파일 순서를 비교한다.
+- [Pinvi API 통합](https://github.com/digitie/pinvi/actions/runs/52657983614/job/162960165371)은 4조각 1,512 통과·4 생략이다. 같은 head의 `apps/api`와 `contracts`로 로컬에서 전체와 각 조각을 `pytest --collect-only`로 수집했다. CI와 같은 `least_duration`으로 나눈 368 + 387 + 386 + 375건의 ID별 횟수가 전체 1,516건과 일치했다. 실제 실행 기록을 ID 단위로 대조한 범위는 위 세 앱이다.
+
+### 수정한 판정과 남은 일
+
+- 로컬 정책 검사가 `skippable`의 같은 job을 두 번 적으면 마지막 값으로 덮어썼다. 이제 중복, changes 자체의 생략 허용, 집계가 기다리지 않는 job이나 changes를 참조하는 규칙을 미리 거부한다. 시간 집계에서도 취소·실패·진행 중과 별도로 `neutral`, `action_required`, `stale` 등은 성공 표본에서 뺀다.
+- Map 통합 두 조각은 487초와 903초였다. [직전 main의 파일별 시간](https://github.com/digitie/kor-travel-map/actions/runs/52555643565)으로 기존 `ordered_plan`을 다시 계산하면 262개 파일의 순서를 보존하며 경계가 78번째에서 120번째로 옮겨진다. #1746의 실측 파일 시간으로 합산한 최대/평균은 1.30 → 1.03, [병합 main](https://github.com/digitie/kor-travel-map/actions/runs/52660314991)은 1.40 → 1.03이다. 파일별 시간 갱신은 앱 패치 제안이며 새 경계에서의 DB 통합 시험과 실제 단축 시간은 미검증이다.
+- Transport #491은 다른 PR 위에 쌓인 PR도 첫 부모와만 비교한다. 기본 브랜치와 일치할 때만 범위를 줄이는 수정안을 별도로 검증했다. 분기 7개와 도구 시험 24건이 통과했다. 앱 반영과 공용 정책의 범위 판정 검사는 남아 있다. 정책 검사 중복 제거, 캐시 저장 조건, 변경 이전 커밋과의 전체 시험 집합 비교, 필수 검사 설정 전환도 완료로 세지 않는다.
+
+Ubuntu-26.04에서 Python 3.14.6으로 `python -B -m unittest tests.test_gate tests.test_policy tests.test_shard_tests tests.test_ci_changes tests.test_ci_timing`을 실행해 66건이 통과했다.
+
+[직전 패키지 검사](https://github.com/digitie/kor-travel-common/actions/runs/52665947193/job/162986508765)는 약 30분 걸렸다. 이번 패치에서 설치 패키지의 브라우저 검사를 두 작업자로 나눴다. 파일 내부 실행 순서와 세 엔진의 검사 목록은 유지한다. 실제 창을 쓰는 파일은 back-button 하나다. 전체 CI 시간의 개선 여부는 같은 조건에서 다시 잰다.

@@ -298,7 +298,8 @@ async def other_processes_follow_within_the_limit(t: ProviderKeyContract) -> Non
     await t.call(writer.save, {name: FIRST}, actor="admin")
     assert await t.call(reader.get, name) == FIRST
     await t.call(writer.save, {name: SECOND}, actor="admin")
-    now += REFRESH_SECONDS - 0.1
+    # 30초 중 마지막 5초는 다음 DB 조회에 남긴다.
+    now += REFRESH_SECONDS - 5 - 0.1
     assert await t.call(reader.get, name) == FIRST
     now += 0.1
     assert await t.call(reader.get, name) == SECOND

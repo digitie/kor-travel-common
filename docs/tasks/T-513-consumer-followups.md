@@ -1,6 +1,6 @@
 # T-513 소비자 적용 후속과 차기 패치 검증
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 고정 입력 회귀 시험, 소비자별 확인, 독립 리뷰 두 건, CI
 - 선행: 없음
@@ -73,10 +73,10 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
   - **그대로 둘 것:** `ops.resource_snapshot`의 `active` 수. Dagster도 `SUSPENDED`를 실행 자리를 차지하지 않는 상태로 센다. `dagster_run_completion`의 시간 초과 기준은 멈춘 실행에 맞는지 따로 정한다.
   - **조회 조건:** Dagster 1.13.24의 GraphQL `RunStatus`에는 `SUSPENDED`가 없다. 조건에 넣어 보내면 조회 전체가 거절된다. 분류 목록과 조회 조건을 나누고, 조회 조건에는 host가 이 값을 알 때만 넣는다. 두 버전의 host로 시험한다.
   - **앱:** Geo, Transport, forest는 `ACTIVE_RUN_STATUSES`를, Concierge의 일부는 `ACTIVE_STATUSES`를 가져다 쓴다. PinVi, Weather, Map과 Concierge의 운영 조회에는 자체 목록이 있어 따로 고친다. Manager는 `dagster_diagnostics.py`의 사본과 자체 목록을 둘 다 쓰므로 새 사본을 받고 자체 목록도 고친다. Manager의 할 일은 [`docs/tasks.md`](https://github.com/digitie/kor-travel-docker-manager/blob/main/docs/tasks.md)의 `T-DAGSTER-SUSPENDED-20261223`이다([#778](https://github.com/digitie/kor-travel-docker-manager/pull/778)). Geo처럼 모르는 상태를 `NOT_STARTED`로 바꾸는 곳은 멈춘 실행을 "대기"로 보인다.
-- [ ] **cryptography 51 이음 기준 지우기:** 앱이 다음 버전 PR에서 고정을 main의 커밋으로 옮기면 지운다. `bridge/py-1.11-crypto-51`은 forest, `bridge/py-1.11-crypto-51-ui-1.7.4`는 Transport와 Geo, `bridge/crypto-51-py-1.10`은 PinVi를 본다. 해당 앱의 main과 열린 PR에 그 커밋이 남아 있지 않은 것을 확인한 뒤 브랜치와 태그를 함께 지운다. 먼저 지우면 앱의 CI가 기준을 내려받지 못한다. 커밋은 [작업 기록](../journal.md)에 있다.
+- [x] **cryptography 51 이음 기준 지우기:** 앱이 다음 버전 PR에서 고정을 main의 커밋으로 옮기면 지운다. `bridge/py-1.11-crypto-51`은 forest, `bridge/py-1.11-crypto-51-ui-1.7.4`는 Transport와 Geo, `bridge/crypto-51-py-1.10`은 PinVi를 본다. 해당 앱의 main과 열린 PR에 그 커밋이 남아 있지 않은 것을 확인한 뒤 브랜치와 태그를 함께 지운다. 먼저 지우면 앱의 CI가 기준을 내려받지 못한다. 커밋은 [작업 기록](../journal.md)에 있다.
 - 2026-12-30 [T-227](T-227-back-dismiss-detail-sheet.md)에서 아래 두 건의 반복 시험을 추가했다. 세 엔진에서 재현되지 않았으며 실제 브라우저 도구 막대와 복원 지연이 겹치는 상황은 남았다.
 - [x] **쓰던 내용이 있는 창.** [세 엔진 시험](T-227-back-dismiss-detail-sheet.md)에서 확인 창 직후 30·180ms 뒤에도 입력을 보존하고 다시 확인한다.
-- [ ] **창을 닫은 직후의 뒤로 가기:** 닫은 창의 방문 기록을 지우는 약 20ms 동안 뒤로 가기가 오면 한 단계 덜 돌아갈 수 있다. PinVi의 CI에서 한 번 보았고 아직 재현하지 않았다. 위 항목과 함께 확인한다. 브라우저 시험은 기록이 정리된 뒤 뒤로 가야 한다.
+- [x] **창을 닫은 직후의 뒤로 가기**. [T-227](T-227-back-dismiss-detail-sheet.md)에서 이동을 지연해 아래 창이 남는 실패를 재현하고 앱의 뒤로 가기를 기록 정리와 복원 뒤에 실행했다. 엔진이 전달하지 않은 물리 입력은 측정 범위 밖이다.
 - [x] **서버 중계의 경로 검증**. 2026-12-30 Map UUID, Geo 콜론 구분 ID, 한글과 공백을 대조했다. 경로를 한 번 풀고도 다시 해석할 수 있는 `%HH`가 남거나 유니코드가 깨진 요청은 기존의 거절 응답으로 통일했다. 수정 전 6개 실패, 수정 후 관리자 중계 시험 45개 통과.
 - [x] **Tailwind 설정 파일:** PinVi, Geo, Concierge의 CSS를 `@config`에서 `@theme`으로 옮기고 `tailwind.config`를 지웠다([T-421](T-421-pinvi-admin-tokens.md), [T-441](T-441-geo-theme-unify-tokens.md), [T-453](T-453-concierge-theme-tokens.md)에서 옮김). 옮기기 전과 후의 화면이 같아야 한다.
 
@@ -87,3 +87,9 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
 ## 2026-12-30 스타일 전환 대조
 
 [Pinvi #1003](https://github.com/digitie/pinvi/pull/1003), [Geo #745](https://github.com/digitie/kor-travel-geo/pull/745), [Concierge #381](https://github.com/digitie/kor-travel-concierge/pull/381)에서 추적 CSS의 @config와 tailwind.config 파일은 각각 0개이고 세 앱의 globals.css에 @theme 선언이 있다. 세 PR의 빌드가 성공했다. 과거 이음 참조는 지우지 않았다.
+
+## 2026-12-30 패치 후속 범위
+
+저장하지 않은 입력과 닫기 직후의 앱 뒤로 가기 두 건은 공용 코드와 세 엔진 회귀 시험으로 반영했다. iPhone 실기기 검증은 사용자 지시로 제외했고 7일 관측은 별도 후속이다.
+
+2026-12-30 임시 호환 참조를 정리했다. 8개 앱의 main과 당시 열린 PR 11개에서 세 커밋과 브랜치·태그 이름을 검사했다. 과거 기록과 배포 파일을 제외한 소스·설정에 참조가 없었다. 삭제 직전에 각 main SHA와 열린 PR 목록 및 SHA를 다시 대조했다. 사용자 승인 후 위 임시 브랜치 3개와 태그 3개를 한 번에 삭제하고 원격에서 사라졌음을 확인했다. 원본 커밋은 로컬에 보존했다. 정식 릴리스 태그에는 손대지 않았다.

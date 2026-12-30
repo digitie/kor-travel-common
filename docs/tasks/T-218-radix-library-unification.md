@@ -70,3 +70,10 @@ npm run lint, npm run build, npm run check, npm test, npm run doctor, npm run ch
 ## Rollback과 release 차단
 
 미해결 P0/P1, 공통 산출물 해시 차이, SSR/인증·표 회귀 또는 앱 검증 실패가 있으면 release·배포를 차단한다. 롤백은 각 앱의 이전 vendor·manifest·lock 커밋과 이전 이미지 digest로 복구한다. DB와 운영 비밀은 변경하지 않는다.
+
+## 2026-12-30 Radix 패치와 적용 근거
+
+- 사용자 요청으로 iPhone 실기기 검증을 제외했다. 7일 관측은 별도 후속이다. [T-227](T-227-back-dismiss-detail-sheet.md)에서 Radix 배경 입력 등록 전 생기는 누락을 재현했다. 뒤로 가기를 쓰는 기본 모달에서 새 배경을 직접 누르고 클릭까지 마쳤을 때 닫기를 요청한다. Radix 버전과 기본 속성은 유지한다.
+- [1.18.0 제작 기록](../evidence/releases/ops-console-ui-1.18.0-catalog.md)의 SHA-256과 소비자 커밋에서 읽은 UI 10개·tokens 10개·toast 8개가 모두 일치했다. 매니페스트의 npm 잠금 13개를 조사했고 앱 8곳에서 radix-ui 1.8.1을 확인했다. 이 수치는 기존 발행본에 한한다.
+- 대조한 커밋은 Concierge 0710976e73, Manager e133993b1d, Forest f4b2fa3208, Geo 65572af34e, Map 681e5b3ffa, PinVi 18eceb1f29, Transport 9ac8e25923, Weather 8c41e16945다.
+- WSL2 ext4에서 Node 26.15.1과 npm 12.2.3으로 도구 선택·정책 검사, 도구 회귀 118건, UI TypeScript 컴파일, 수정 소스 ESLint를 통과했다. React Doctor 484개 파일 진단 0건이다. 새 패치의 두 리뷰·CI와 소비자별 이미지·화면·API 수용은 미확인이라 진행 상태를 유지한다.

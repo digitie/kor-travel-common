@@ -213,7 +213,13 @@ def gate_steps(lines: list[str], action: str) -> dict[str, list[str]] | None:
     if not found:
         return None
     rows = (line.strip().split(": ", 1) for line in (found[1] or "").splitlines() if line.strip())
-    return {job: names.split(", ") for job, names in rows}
+    # gate.parse_skippable과 같은 규칙이다. 중복 키를 덮어쓰면 로컬에서는 통과하고 집계 때 실패한다.
+    rules: dict[str, list[str]] = {}
+    for job, names in rows:
+        if job in rules or job == "changes":
+            return None
+        rules[job] = names.split(", ")
+    return rules
 
 
 def check_gate(text: str, outside: list[str], *, own: bool = False) -> list[str]:
@@ -243,7 +249,11 @@ def check_gate(text: str, outside: list[str], *, own: bool = False) -> list[str]
     if skippable is None:
         problems.append("gate의 step은 표준 모양과 똑같아야 한다: common의 gate action(40자 커밋) 하나, "
                         "`needs: ${{ toJSON(needs) }}`, 필요하면 `skippable: |`")
+    if skippable and "changes" not in needs:
+        problems.append("skippable을 쓰려면 gate의 needs에 changes가 있어야 한다")
     for job, outputs in (skippable or {}).items():
+        if job not in needs:
+            problems.append(f"skippable에 적은 {job}이 gate의 needs에 없다")
         used = set(re.findall(r"\bneeds\.changes\.outputs\.([\w-]+)", job_value(jobs.get(job, []), "if") or ""))
         if used != set(outputs):
             problems.append(f"{job}: `if`가 보는 changes 출력({', '.join(sorted(used)) or '없음'})과 "

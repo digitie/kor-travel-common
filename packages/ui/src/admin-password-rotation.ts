@@ -165,9 +165,9 @@ export function createPasswordRotation(
   function changedAt(): number | null {
     if (path === undefined) return null;
     return store((db) => {
-      if (read(db).version === 0) return null;
+      const { version } = read(db);
       const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(actor);
-      return typeof row?.at === "number" ? row.at + 1 : null;
+      return version !== 0 && typeof row?.at === "number" ? row.at + 1 : null;
     });
   }
 

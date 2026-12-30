@@ -18,7 +18,11 @@ for (const [width, tallest] of [[320, 152], [390, 133], [479, 133], [480, 123], 
     const lines = (el: Element) => { const range = document.createRange(); range.selectNodeContents(el); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; };
     expect(await retry.evaluate(lines)).toBe(1);
     for (const control of [retry, close]) {
-      const { x, y, width: w, height } = (await control.boundingBox())!;
+      // Firefox의 좌표 차분은 44px을 43.9999847로 반환할 수 있어 DOMRect의 크기를 직접 읽는다.
+      const { x, y, width: w, height } = await control.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      });
       expect(Math.min(w, height)).toBeGreaterThanOrEqual(44);
       expect(x >= box.x && x + w <= box.x + box.width + 1 && y >= box.y && y + height <= box.y + box.height + 1).toBe(true);
     }

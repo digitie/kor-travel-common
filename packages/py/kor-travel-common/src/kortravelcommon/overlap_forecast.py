@@ -18,6 +18,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from operator import itemgetter
 from statistics import fmean, median
 
 from .schedule_overlap import (
@@ -181,6 +182,15 @@ class _Table:
             for fire in fires_between(cron, self.epoch, until)
         ]
 
+    def trials(self, repeats: int) -> int:
+        """회차가 있는 모든 수집의 시간이 고정이면 매번 같은 대기열이 된다."""
+        if repeats > 1 and all(
+            not times or len(values) == 1
+            for times, values in zip(self.mine, self.samples, strict=True)
+        ):
+            return 1
+        return repeats
+
     def lengths(self, repeat: int) -> list[int]:
         """회차마다 걸린 시간. 수집마다 따로 뽑아, 한 수집을 바꿔도 나머지는 같은 값을 쓴다."""
         found: list[int] = []
@@ -193,7 +203,9 @@ class _Table:
 
 
 def _seconds(job: PlannedJob) -> tuple[int, ...]:
-    return tuple(max(1, round(value)) for value in job.samples or (job.seconds,))
+    values = tuple(max(1, round(value)) for value in job.samples or (job.seconds,))
+    # 같은 초만 있으면 추출 결과가 항상 같다. 서로 다른 값이 있으면 빈도와 순서를 지킨다.
+    return values[:1] if min(values) == max(values) else values
 
 
 def _draw(job: PlannedJob, samples: Sequence[int], count: int, repeat: int) -> list[int]:
@@ -272,6 +284,12 @@ class _Tally:
             for _, began, finish, _ in own
         ):
             return
+        # 긴 대기열에서는 바꾼 수집의 회차마다 한 주 전체를 다시 훑지 않는다.
+        # 겹친 구간과 그 안의 내 실행을 시작 순서대로 보면서 이미 끝난 실행을 뺀다.
+        ordered = sorted(runs, key=itemgetter(1))
+        own.sort(key=itemgetter(1))
+        cursor = 0
+        active: list[Span] = []
         first, last = self.table.first, self.table.last
         crowded: set[int] = set()
         for since, until, peak in _crowds(runs, self.limit):
@@ -285,11 +303,13 @@ class _Tally:
                 self.hits[mine][fire] += 1
                 self.seen[mine].setdefault(fire, repeat)
                 self.peaks[mine][peak] += 1
-                left, right, met = max(since, began), min(until, finish), self.met[mine]
-                for other in {
-                    i for _, start, end, i in runs if start < right and end > left and i != mine
-                }:
-                    met[other] += 1
+                left, right = max(since, began), min(until, finish)
+                while cursor < len(ordered) and ordered[cursor][1] < right:
+                    active.append(ordered[cursor])
+                    cursor += 1
+                active = [run for run in active if run[2] > left]
+                others = {i for _, start, _, i in active if start < right and i != mine}
+                self.met[mine].update(others)
                 days.add((mine, (fire - first) // 86400))
 
     def close(self, crowded: set[tuple[int, int]], late: Iterable[tuple[int, int]]) -> None:
@@ -393,7 +413,8 @@ class World:
         self._gone: dict[int, list[_Gone]] = {}
         queue = table.queue()
         fires, play, first, last = table.fires, queue.play, table.first, table.last
-        for repeat in range(repeats):
+        trials = table.trials(repeats)
+        for repeat in range(trials):
             if stop is not None and stop():
                 raise ForecastStopped
             lengths, cuts = table.lengths(repeat), Cuts(limit, Rooms(queue, limit))
@@ -419,10 +440,10 @@ class World:
             len({(fire - first) // 86400 for fire in moments if first <= fire < last})
             for moments in table.mine
         ]
-        self.late = self._late({})
+        self.late = self._late({}, trials)
         self.found: dict[Key, Forecast] = {}
         for i, job in enumerate(table.jobs):
-            if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None:
+            if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], trials)) is not None:
                 self.found[job.key] = seen
 
     def knows(self, job: PlannedJob) -> bool:
@@ -445,12 +466,14 @@ class World:
         """
         table, limit = self._table, self.limit
         if is_brief(job) and all(item.key != job.key for item in table.jobs):
-            return None, self._late({})
+            return None, self._late({}, len(self._played))
         mine, first, last = self._at(job), table.first, table.last
         moments = [] if is_brief(job) else table.moments(job.cron)
         tally = _Tally(table, limit, [i == mine for i in range(len(table.jobs))])
         moved: Counter[int] = Counter()
-        for repeat, played, parts in self._again(job, mine, moments, stop):
+        # 원래 일정이 고정이어도 새로 켠 수집의 시간은 매번 다를 수 있다.
+        trials = self.repeats if len(_seconds(job)) > 1 else len(self._played)
+        for repeat, played, parts in self._again(job, mine, moments, stop, trials):
             crowded: set[tuple[int, int]] = set()
             gone: list[tuple[int, int]] = []
             came: list[tuple[int, int]] = []
@@ -465,9 +488,9 @@ class World:
             })
             if gone or came:
                 self._move(moved, played.late, gone, came)
-        found = self._late(moved)
+        found = self._late(moved, trials)
         found.pop(job.key, None)
-        return tally.forecast(job, mine, moments, self.repeats), found
+        return tally.forecast(job, mine, moments, trials), found
 
     def prepare(self, key: Key, *, stop: Callable[[], bool] | None = None) -> None:
         """그 수집을 뺀 답을 미리 센다. 부르지 않으면 `change`가 처음에 센다."""
@@ -523,7 +546,7 @@ class World:
         table, mine = self._table, self._at(job)
         asked = {i for i, item in enumerate(table.jobs) if others is None or item.key in others}
         jobs = [job if i == mine else item for i, item in enumerate(table.jobs)]
-        _, _, parts = next(self._again(job, mine, table.moments(job.cron), None))
+        _, _, parts = next(self._again(job, mine, table.moments(job.cron), None, 1))
         return [
             [
                 PlannedRun(
@@ -540,7 +563,7 @@ class World:
 
     def _again(
         self, job: PlannedJob, mine: int, moments: Sequence[int],
-        stop: Callable[[], bool] | None,
+        stop: Callable[[], bool] | None, trials: int,
     ) -> Iterator[tuple[int, _Played, list[tuple[int, int, list[Span], int]]]]:
         """계산마다 달라지는 동안의 (시작, 끝, 실행, 가장 많이 함께 돈 수).
 
@@ -553,9 +576,10 @@ class World:
         merged.sort()
         times = [fire[0] for fire in merged]
         slots = [*queue.slots[mine], -1]  # 끝의 것은 전체 자리다.
-        for repeat, (played, gone) in enumerate(
-            zip(self._played, self._without(mine, stop), strict=True)
-        ):
+        without = self._without(mine, stop)
+        for repeat in range(trials):
+            baseline = 0 if len(self._played) == 1 else repeat
+            played, gone = self._played[baseline], without[baseline]
             if stop is not None and stop():
                 raise ForecastStopped
             drawn = _draw(job, samples, len(moments), repeat)
@@ -678,9 +702,11 @@ class World:
             now = was[pair] - less[pair] + more[pair]
             moved[pair[0]] += (now > 0) - (was[pair] > 0)
 
-    def _late(self, moved: Mapping[int, int]) -> dict[Key, float]:
+    def _late(self, moved: Mapping[int, int], trials: int) -> dict[Key, float]:
+        # 한 번만 센 원래 대기열을 여러 추출에 썼다면 원래 늦은 날 수도 그만큼 반영한다.
+        weight = trials if len(self._played) == 1 else 1
         return {
-            job.key: (self._late_days[i] + moved.get(i, 0)) / (ran * self.repeats)
+            job.key: (self._late_days[i] * weight + moved.get(i, 0)) / (ran * trials)
             for i, (job, ran) in enumerate(zip(self._table.jobs, self._ran, strict=True)) if ran
         }
 
@@ -751,7 +777,8 @@ def forecast(
         for fire in moments if first <= fire < last
     ), default=-1)
     tally, queue = _Tally(table, limit, wanted), table.queue()
-    for repeat in range(repeats if asked >= 0 else 0):
+    trials = table.trials(repeats)
+    for repeat in range(trials if asked >= 0 else 0):
         if stop is not None and stop():
             raise ForecastStopped
         lengths = table.lengths(repeat)
@@ -768,7 +795,7 @@ def forecast(
         tally.close(crowded, late)
     return {
         job.key: seen for i, job in enumerate(table.jobs)
-        if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], repeats)) is not None
+        if wanted[i] and (seen := tally.forecast(job, i, table.mine[i], trials)) is not None
     }
 
 

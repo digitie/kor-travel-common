@@ -16,6 +16,13 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const xdotool = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8" }).trim();
 
 async function start(page: Page, path: string) {
+  // 앱이 이동을 가로채 바로 원래 자리로 복구해도 누른 사실은 구분한다.
+  await page.addInitScript(() => {
+    let moves = 0;
+    window.addEventListener("popstate", () => {
+      document.documentElement.dataset.toolbarMoves = String(++moves);
+    }, true);
+  });
   await page.goto("/radix-contracts");
   await page.goto(path);
   const cdp = await page.context().newCDPSession(page);
@@ -24,12 +31,25 @@ async function start(page: Page, path: string) {
     async back() {
       // 앞선 이동이 끝난 뒤 누른다. 아래 조회도 이동이 끝난 뒤의 상태를 읽는다.
       await page.waitForTimeout(500);
+      const before = page.url();
+      const moves = await movement(cdp);
       xdotool("mousemove", "--window", id, "22", "60", "click", "1");
-      await page.waitForTimeout(500);
+      await expect.poll(async () => page.url() !== before || await movement(cdp) !== moves, {
+        timeout: 2000,
+        message: "도구 막대 클릭 뒤 기록 이동이 없습니다. Chromium 창과 뒤로 가기 단추 좌표(22, 60)를 확인하세요.",
+      }).toBe(true);
     },
     look: () => look(cdp),
   };
 }
+async function movement(cdp: CDPSession) {
+  const { result } = await cdp.send("Runtime.evaluate", {
+    returnByValue: true,
+    expression: "document.documentElement.dataset.toolbarMoves ?? '0'",
+  });
+  return result.value as string;
+}
+
 async function look(cdp: CDPSession) {
   const { result } = await cdp.send("Runtime.evaluate", {
     returnByValue: true,
@@ -45,15 +65,15 @@ for (const [name, path] of [["루트 있음", "/back-dismiss-contracts"], ["루�
     await page.getByRole("textbox", { name: "이름" }).pressSequentially("busan");
     for (let turn = 0; turn < 3; turn++) {
       await back();
-      expect(await look()).toEqual({ path, open: ["dialog", "alertdialog"] });
+      await expect.poll(look).toEqual({ path, open: ["dialog", "alertdialog"] });
       await back();
-      expect(await look()).toEqual({ path, open: ["dialog"] });
+      await expect.poll(look).toEqual({ path, open: ["dialog"] });
     }
     await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("busan");
     await back();
     await button(page, "버리기").click();
     await back();
-    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+    await expect.poll(look).toEqual({ path: "/radix-contracts", open: [] });
   });
 
   test("단계를 하나씩 닫고 나간다", async ({ page }) => {
@@ -61,11 +81,11 @@ for (const [name, path] of [["루트 있음", "/back-dismiss-contracts"], ["루�
     await button(page, "첫 장소").click();
     await button(page, "날씨 보기").click();
     await back();
-    expect(await look()).toEqual({ path, open: ["dialog"] });
+    await expect.poll(look).toEqual({ path, open: ["dialog"] });
     await back();
-    expect(await look()).toEqual({ path, open: [] });
+    await expect.poll(look).toEqual({ path, open: [] });
     await back();
-    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+    await expect.poll(look).toEqual({ path: "/radix-contracts", open: [] });
   });
 
   test("닫으면서 옮긴 페이지에서 지도로, 지도에서 이전 페이지로 간다", async ({ page }) => {
@@ -74,9 +94,9 @@ for (const [name, path] of [["루트 있음", "/back-dismiss-contracts"], ["루�
     await button(page, "닫고 이동").click();
     await expect(page.getByRole("heading", { name: "다음 페이지" })).toBeVisible();
     await back();
-    expect(await look()).toEqual({ path, open: [] });
+    await expect.poll(look).toEqual({ path, open: [] });
     await back();
-    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+    await expect.poll(look).toEqual({ path: "/radix-contracts", open: [] });
   });
 
   test("닫기 버튼으로 두 단계를 닫은 뒤 한 번에 나간다", async ({ page }) => {
@@ -85,6 +105,6 @@ for (const [name, path] of [["루트 있음", "/back-dismiss-contracts"], ["루�
     await button(page, "날씨 보기").click();
     await button(page, "닫기").click();
     await back();
-    expect(await look()).toEqual({ path: "/radix-contracts", open: [] });
+    await expect.poll(look).toEqual({ path: "/radix-contracts", open: [] });
   });
 });

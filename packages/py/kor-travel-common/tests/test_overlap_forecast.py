@@ -416,6 +416,59 @@ def test_a_change_that_fits_beside_the_others_replays_nothing(
     assert late == {long.key: 0.0}
 
 
+def test_fixed_durations_use_one_simulation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """같은 초만 있는 과밀 일정도 40회분의 빈도와 첫 예시를 한 번에 구한다."""
+    jobs = [
+        PlannedJob("app", name, "0 * * * *", 1800, samples=(1799.9, 1800.1) * 6)
+        for name in ("a", "b", "c", "d")
+    ]
+    change = replace(jobs[0], cron="10 * * * *")
+    calls: Counter[str] = Counter()
+
+    def count(name: str) -> None:
+        original = getattr(RunQueue, name)
+
+        def run(*args: object, **kwargs: object) -> object:
+            calls[name] += 1
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(RunQueue, name, run)
+
+    count("play")
+    count("replay")
+
+    def simulate(repeats: int) -> tuple[dict[tuple[str, str], Forecast], Forecast | None]:
+        world = World(jobs, DAYS[0], 2, total=2, limit=2, repeats=repeats)
+        assert world.repeats == repeats
+        result, _ = world.change(change)
+        assert result is not None and result.share == 1 and set(result.seen.values()) == {0}
+        return world.found, result
+
+    once = simulate(1)
+    work = calls.copy()
+    assert work["play"] and work["replay"]
+    calls.clear()
+    assert simulate(40) == once
+    assert calls == work
+
+
+def test_variable_job_uses_every_draw_against_a_fixed_queue() -> None:
+    """꺼진 수집만 기록이 다양할 때도 원래 줄 서던 날과 새로 기다린 날의 분모가 같다."""
+    jobs = [
+        PlannedJob("app", name, "0 3 * * *", 1800, samples=(1800.0,) * 12)
+        for name in ("a", "b", "c")
+    ]
+    off = PlannedJob("app", "off", "50 2 * * *", 300, samples=(300.0, 300.0, 3600.0) * 4)
+    world = World(jobs, DAYS[0], 3, total=2, limit=2, off=[off], repeats=40)
+    assert world.late[jobs[2].key] == 1
+    world.prepare(off.key)
+    changed, waits = world.change(off)
+    assert changed is not None and 0 < changed.share < 1
+    assert 0 < waits[jobs[1].key] < 1
+    _same(world, jobs, off, total=2, limit=2)
+    _same(world, jobs, replace(jobs[0], cron="10 4 * * *"), total=2, limit=2)
+
+
 def test_a_changed_interval_calculates_only_what_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     """시간은 시험하는 PC마다 달라서 따라간 회차를 센다. 날마다 도는 수집은 전체의 1/8도 안 된다."""
     world = World(KNOWN, DAYS[0], 7, total=LIMIT, limit=LIMIT, repeats=4)

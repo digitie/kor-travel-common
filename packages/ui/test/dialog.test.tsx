@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import { createRef } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../src/dialog.js";
@@ -82,4 +82,44 @@ it("소비자 className의 grid-cols-*가 기본 칸을 대신한다", () => {
     <AlertDialogCancel>취소</AlertDialogCancel>
   </AlertDialogContent></AlertDialog>);
   expect(gridColumnClasses(screen.getByTestId("alert-content"))).toEqual(["grid-cols-[1fr_auto]"]);
+});
+
+it("첫 차례에 배경을 누르면 클릭을 마친 뒤 한 번만 닫는다", async () => {
+  const change = vi.fn();
+  render(<Dialog open backDismiss onOpenChange={change}>
+    <DialogContent aria-describedby={undefined} overlayProps={{ "data-testid": "scrim" }}>
+      <DialogTitle>여행</DialogTitle>
+    </DialogContent>
+  </Dialog>);
+  const overlay = screen.getByTestId("scrim");
+  fireEvent.click(overlay);
+  fireEvent.pointerDown(overlay, { button: 0, ctrlKey: true });
+  fireEvent.click(overlay);
+  fireEvent.pointerDown(overlay, { button: 0 });
+  fireEvent.pointerCancel(overlay);
+  fireEvent.click(overlay);
+  fireEvent.pointerDown(overlay, { button: 0 });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.pointerUp(overlay);
+  fireEvent.click(overlay);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  expect(change.mock.calls).toEqual([[false]]);
+  await userEvent.click(overlay);
+  expect(change.mock.calls).toEqual([[false], [false]]);
+});
+
+it("배경에서 시작하지 않은 클릭과 바깥 누르기를 막은 창은 닫지 않는다", async () => {
+  const change = vi.fn();
+  render(<Dialog open backDismiss onOpenChange={change}>
+    <DialogContent aria-describedby={undefined} onInteractOutside={event => event.preventDefault()}
+      overlayProps={{ "data-testid": "scrim" }}>
+      <DialogTitle>저장 중</DialogTitle>
+    </DialogContent>
+  </Dialog>);
+  const overlay = screen.getByTestId("scrim");
+  fireEvent.click(overlay);
+  fireEvent.pointerDown(overlay, { button: 0 });
+  fireEvent.click(overlay);
+  await userEvent.click(overlay);
+  expect(change).not.toHaveBeenCalled();
 });

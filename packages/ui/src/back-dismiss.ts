@@ -35,6 +35,7 @@ type Move = {
   calls: (() => void)[];
   timer: ReturnType<typeof setTimeout>;
   started: boolean;
+  queuedPush: boolean;
 };
 
 const layers: Layer[] = [];
@@ -133,7 +134,7 @@ function move(delta: number) {
     }, 1000);
     history.go(delta);
   }, delta < 0 ? 20 : 0);
-  moving = { target: here.mark!.above + delta, calls: [], timer, started: false };
+  moving = { target: here.mark!.above + delta, calls: [], timer, started: false, queuedPush: false };
 }
 
 function resume() {
@@ -224,7 +225,15 @@ function onPopState(event: PopStateEvent) {
     }
   }
   // 기다리는 사이에 온 뒤로 가기는 이미 닫힌 창 다음의 요청이다. 예정한 이동을 그대로 더하면 원래 갈 곳에 닿는다.
-  if (moving && !moving.started) return;
+  if (moving && !moving.started) {
+    // 닫으며 요청한 새 페이지가 대기 중인데 사용자가 먼저 원래 자리에 왔다.
+    // 정리를 한 칸 더 하지 않고 새 페이지를 기록한 뒤 그곳에서 한 번 돌아온다.
+    if (moving.queuedPush && mark.above === moving.target) {
+      resume();
+      history.back();
+    }
+    return;
+  }
   // Safari는 popstate가 끝난 뒤 스크롤을 되돌리므로 그다음에 원래 방식으로 바꾼다.
   const { scroll } = mark;
   if (scroll) later(() => {
@@ -288,8 +297,19 @@ function connect() {
   replace = history.replaceState.bind(history);
   here = entry();
   first = capturesFirst();
+  // 일부 엔진은 history.go가 끝나기 전에 호출한 back을 같은 이동으로 합친다.
+  // 닫힌 창을 정리하거나 거절한 창의 기록을 복원할 때 앱의 요청을 순서대로 보낸다.
+  const back = history.back.bind(history);
+  history.back = () => {
+    if (moving) return void moving.calls.push(back);
+    back();
+  };
   history.pushState = (...call) => {
-    if (moving) return void moving.calls.push(() => history.pushState(...call));
+    if (moving) {
+      moving.queuedPush = true;
+      moving.calls.push(() => history.pushState(...call));
+      return;
+    }
     const [state, title, url] = call;
     const { mark } = entry();
     // 닫힌 창의 기록이 맨 끝에 남아 있으면 새 페이지가 그 자리를 쓴다. 바뀐 주소가 이 자리에만 있으면 돌아올 때 필요하므로 남긴다.
@@ -299,7 +319,7 @@ function connect() {
   };
   history.replaceState = (...call) => {
     // 미룬 추가 다음에 온 교체는 새 페이지의 것이다. 순서를 지킨다.
-    if (moving?.calls.length) return void moving.calls.push(() => history.replaceState(...call));
+    if (moving?.queuedPush) return void moving.calls.push(() => history.replaceState(...call));
     const [state, title, url] = call;
     const { mark } = entry();
     if (passed()) {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles } from "../src/admin-identity.js";
+import { AdminIdentity, ADMIN_ROLE, adminIdentityRoles, hasAdminRole, parseAdminRoles } from "../src/admin-identity.js";
 import { adminHomeItem, buildAdminMenu } from "../src/admin-menu.js";
 import { AdminShell } from "../src/admin-shell.js";
 import { AppMenu } from "../src/app-menu.js";
@@ -166,6 +166,36 @@ describe("AdminIdentity", () => {
 
 describe("AdminShell rail tone", () => {
   const menu = <AppMenu groups={[{ id: "h", items: [{ id: "a", href: "/", label: "홈" }] }]} />;
+
+  it("모바일 메뉴가 열린 채 권한이 바뀌면 rail과 drawer에서 계정 표시와 보안 링크가 함께 갱신된다", async () => {
+    function Shell({ roles }: { roles: unknown }) {
+      const parsed = parseAdminRoles(roles);
+      const groups = buildAdminMenu({
+        home: [adminHomeItem({ id: "home", href: "/" })],
+        security: hasAdminRole(parsed, "admin") ? { credentials: { id: "credentials", href: "/credentials" } } : {},
+      });
+      return <AdminShell railService="geo" menu={<AppMenu groups={groups} />}
+        railFooter={<AdminIdentity roles={adminIdentityRoles(parsed)} rolesStatus={parsed.status} />}>본문</AdminShell>;
+    }
+    const { container, rerender } = render(<Shell roles={["admin"]} />);
+    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+    const drawer = screen.getByRole("dialog", { name: "메뉴" });
+    const rail = container.querySelector('[data-slot="admin-shell-rail"]')!;
+    expect(within(drawer).getByRole("link", { name: "비밀번호·키" })).toHaveAttribute("href", "/credentials");
+    expect(rail.querySelector('a[href="/credentials"]')).toBeInTheDocument();
+    for (const [roles, label] of [[["viewer"], "조회자"], [["admin", false], "권한 확인 불가"], [[], "권한 없음"]] as const) {
+      rerender(<Shell roles={roles} />);
+      for (const surface of [rail, drawer]) {
+        expect(surface).toHaveTextContent(label);
+        expect(surface.querySelector('a[href="/credentials"]')).toBeNull();
+        expect(surface.querySelector('a[href="/"]')).toBeInTheDocument();
+        expect(surface).toHaveAttribute("data-kt-service", "geo");
+      }
+    }
+    rerender(<Shell roles={["admin"]} />);
+    expect(within(drawer).getByRole("link", { name: "비밀번호·키" })).toBeVisible();
+    expect(rail.querySelector('a[href="/credentials"]')).toBeInTheDocument();
+  });
 
   it("기본은 1.4.0과 같은 surface이고 brand는 선택해야 켜진다", () => {
     const { container, rerender } = render(<AdminShell menu={menu}>본문</AdminShell>);
