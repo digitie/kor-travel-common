@@ -1,0 +1,28 @@
+# Common 1.18.1·Python 1.19.1 적용 검증
+
+[검증 목록 #380](https://github.com/digitie/kor-travel-common/pull/380)의 21건을 추적한다. T-506은 [완료 원장](../../tasks-done.md)에 반영됐다. 나머지 판정은 [열린 작업](../../tasks.md)과 각 상세 기록에서 확인한다.
+
+## 제작본과 시험
+
+[제작 커밋](https://github.com/digitie/kor-travel-common/commit/dc906a64f1c22832e2639c882a563a2e117faf6c)의 UI·토큰·토스트 세 파일과 Python wheel·소스 배포본을 각각 별도 빌드와 대조했다. 정책은 [#383](https://github.com/digitie/kor-travel-common/pull/383)에서 관리한다.
+
+- 공용 Python은 PostgreSQL 18 환경에서 4,706건이 통과했다.
+- 소비 앱의 화면 11개 경로에서 의존성 검사·타입·린트·단위 시험 44개 명령을 확인했다. 단위 시험은 총 6,821건 통과했다. PinVi의 초대 승인 직후 탭 복귀가 누락되는 경합을 재현하고 고친 뒤 웹 검사를 다시 통과했다.
+- 로그인과 키 검증은 합성 계정과 격리 DB를 사용했다. Map의 기존 401 응답 본문을 복원했다. 중복 인증은 거절한다. PinVi의 전용 관리 포트 제한 기능은 선택 사항으로 두고 네트워크 경로가 확인되지 않은 공유 웹에서 전달 헤더를 무조건 신뢰하지 않는다.
+
+## 소비 앱
+
+| 프로젝트 | 변경 요청 | 배포 전 점검 |
+|---|---|---|
+| Manager | [#797](https://github.com/digitie/kor-travel-docker-manager/pull/797) | 관리 웹, 공용 호스트, 주기 감시 |
+| PinVi | [#1006](https://github.com/digitie/pinvi/pull/1006) | 지도 상세 초점, 동행 승인 |
+| Map | [#1748](https://github.com/digitie/kor-travel-map/pull/1748) | 일정 저장, 공개 키, 지도 원천 |
+| Transport | [#493](https://github.com/digitie/kor-travel-transport/pull/493) | 센서 복귀본, 운행일과 정류장, 고속도로 통계 |
+| Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | 관리자 동작, 정기 예보 간격 |
+| Geo | [#748](https://github.com/digitie/kor-travel-geo/pull/748) | 헬스체크, 역할별 동작 |
+| Forest | [#65](https://github.com/digitie/kor-travel-forest/pull/65) | 의존성 차단, 공개 UI |
+| Concierge | [#383](https://github.com/digitie/kor-travel-concierge/pull/383) | 계정 권한 응답 전 처리 |
+
+## 범위와 판정
+
+운영 단계에서는 Manager를 먼저 반영하고 각 앱의 CI, 실제 배포 버전과 상태, 주기와 센서의 변경 여부를 확인한다. 배포 전 자료를 운영 결과로 사용하지 않는다. Transport는 복귀용과 통합용을 구분한다. iPhone은 범위에서 제외했다. 7일·다음 달 관찰과 Android 실기기 음성 확인은 후속으로 분리한다.
