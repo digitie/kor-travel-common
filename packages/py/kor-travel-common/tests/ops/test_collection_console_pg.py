@@ -1255,6 +1255,26 @@ async def test_preview_reads_only_the_selected_jobs_loads(
     assert seen == [[f"ferry-{i}" for i in range(30)]]
 
 
+async def test_preview_and_list_use_the_same_loads_at_a_tied_cutoff(world: World) -> None:
+    """시작 시각이 같아도 목록과 미리보기는 같은 30건으로 메모리 여유를 판단한다."""
+    async with world.engine.begin() as conn:
+        await conn.execute(insert(world.loads[0]), [
+            _load("older", 2),
+            *(_load(f"tie-{i:02}", 1) | {"peak_rss_bytes": 100 if i < 15 else 500}
+              for i in reversed(range(31))),
+            _load("newest", 0),
+        ])
+        listed = await conn.run_sync(lambda c: collection_console.recent_loads_by_job(
+            c, world.loads
+        ))
+        preview = await conn.run_sync(lambda c: collection_console.recent_loads(
+            c, world.loads, "ferry_job"
+        ))
+    expected = ["newest", *(f"tie-{i:02}" for i in range(29))]
+    assert [row["run_id"] for row in preview] == expected
+    assert [row["run_id"] for row in listed["ferry_job"]] == expected
+
+
 async def test_preview_compares_memory_with_past_days(world: World) -> None:
     async with world.engine.begin() as conn:
         for index in range(6):
