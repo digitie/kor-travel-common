@@ -115,3 +115,7 @@
 - Python의 `test_admin_operations`, `test_auth`, `test_admin_roles_issues_{vocab,metrics}`, `test_{provider,public_api}_keys`, `web/test_{web_external_keys,admin_roles_issues}` 8파일 126건이 통과했다. `test_key_rotation_failure_preserves_grace_and_audits_retry`는 모의 저장소에서 교체 성공 → 저장 오류 → 버전 충돌 → 재시도를 같은 프로세스에서 검증했다. 실패 두 번 모두 현재·이전 검증 키와 만료 시점이 유지되고 재시도 후 새 키만 유효하다. 감사는 순서대로 성공·실패·실패·성공이며 모의 키 값이 남지 않는다. 기존 비밀번호 실패 복귀와 감사 실패 시험도 통과했다.
 
 소유자의 화면 승인은 로그인·메뉴 색과 감지기 수집에 적용된다. 메뉴 위치 차이의 수용, 단계별 설계·구현 검토 기록, 실배포 후 계정별 권한과 앱별 무재기동 교체·실패 복귀·감사는 아직 모두 입증되지 않아 진행 중이다.
+
+## 2026-12-30 설정과 인증 회귀 재실행
+
+Ubuntu 26.04 WSL2 ext4에서 여덟 소비자의 관리자 화면 시험 파일을 병합 커밋과 바이트 단위로 대조했다. 99건이 통과했다. Geo·Map·Weather·Transport·Forest·Concierge 비밀번호 경로 각 1건, PinVi 설정·로그인·셸 66건, Manager 설정 패널·로그인·셸 27건이다. Map의 Vitest 실행 파일은 workspace 루트에 있어 첫 실행 경로를 바로잡고 여덟 앱 모두 npm test로 다시 실행했다. 별도로 Manager의 비밀번호 서비스·초기화·계정 연동·교체·저장소 회귀 148건이 통과했다. 운영 계정은 변경하지 않았다.

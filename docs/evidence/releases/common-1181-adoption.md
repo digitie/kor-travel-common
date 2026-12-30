@@ -108,3 +108,7 @@ Map과 PinVi는 예약 수집 직전의 적재를 두 번 보류한 뒤 미적�
 | PinVi | [#1006](https://github.com/digitie/pinvi/pull/1006) | [`5344027aae`](https://github.com/digitie/pinvi/commit/5344027aae2d23d03e7932819102c25939f5866e) |
 | PinVi 복귀 지정 | [#1007](https://github.com/digitie/pinvi/pull/1007) | [`76e396c9ea`](https://github.com/digitie/pinvi/commit/76e396c9eae1d97600d241e39639e72671cd441e) |
 | Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | [`06dfc347d1`](https://github.com/digitie/kor-travel-weather/commit/06dfc347d127d0ce8148dd297171a627f5dd8444) |
+| Manager 지표 인증 후속 | [#798](https://github.com/digitie/kor-travel-docker-manager/pull/798) | [`8865df4fc6`](https://github.com/digitie/kor-travel-docker-manager/commit/8865df4fc608b5a50aa0b646a5a77680f4b64750) |
+| Map 부하 측정 후속 | [#1749](https://github.com/digitie/kor-travel-map/pull/1749) | [`3dd3202c7c`](https://github.com/digitie/kor-travel-map/commit/3dd3202c7c90d41d46f79fa773c141f7d8c7fec4) |
+
+두 후속 PR은 독립 검토 두 건과 CI를 통과한 뒤 병합했다. 각각의 병합 트리가 시험한 트리와 일치한다. 위의 운영 확인 결과는 해당 시점에 반영한 버전만 대상으로 한다.
