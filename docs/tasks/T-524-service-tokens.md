@@ -157,3 +157,7 @@ python -m pytest tests/{test_service_tokens,test_provider_keys,test_external_key
 [Manager #798](https://github.com/digitie/kor-travel-docker-manager/pull/798)과 [#799](https://github.com/digitie/kor-travel-docker-manager/pull/799)를 별도 프로세스에서 번갈아 실행하고 같은 임시 DB에 양쪽에서 두 번 발급하고 두 번 폐기했다. 지표 수신부 8회 요청에서 상대 버전이 발급한 키를 받아들이고 폐기한 키를 거절했다.
 
 PinVi는 호출 외에 내부 planner의 수신 인증도 한다. 기존 인증과 새 인증을 12쌍으로 대조했다. 상태와 본문이 같은 경우 8쌍, 중복·충돌로 200에서 404로 바뀐 경우 3쌍, 새 헤더를 단독 사용해 404에서 200으로 바뀐 경우 1쌍이다. 현재·다음 키와 교체·미설정 등 합성 요청 40건도 통과했다. 성공 본문에 대역을 사용했으므로 업무 데이터 비교와 구분한다.
+
+## 2026-12-30 운영 적용 및 후속 검토
+
+Geo와 Concierge의 기존 키와 구 코드 호환을 격리한 뒤 확인했다. 인증값이 같은 이름의 헤더에 두 번 있으면 Concierge의 지표 검사에서 첫 값만 쓰는 문제가 있었다. 어느 순서로 오든 거절하도록 바꾸고 서로 다른 두 호환 이름으로 같은 값을 보낸 경우는 유지했다. 수정 후보와 [공용 변경](https://github.com/digitie/kor-travel-common/pull/388)을 조합하여 내부 경로 85개에 7가지 외부 요청을 보냈고 595건을 모두 차단했다. 토큰 원문은 기록하지 않았다.
