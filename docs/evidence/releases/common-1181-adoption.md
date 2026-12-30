@@ -154,10 +154,19 @@ Map과 PinVi는 예약 수집 직전의 적재를 두 번 보류한 뒤 미적�
 | Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | [`06dfc347d1`](https://github.com/digitie/kor-travel-weather/commit/06dfc347d127d0ce8148dd297171a627f5dd8444) |
 | Manager 지표 인증 후속 | [#798](https://github.com/digitie/kor-travel-docker-manager/pull/798) | [`8865df4fc6`](https://github.com/digitie/kor-travel-docker-manager/commit/8865df4fc608b5a50aa0b646a5a77680f4b64750) |
 | Map 부하 측정 후속 | [#1749](https://github.com/digitie/kor-travel-map/pull/1749) | [`3dd3202c7c`](https://github.com/digitie/kor-travel-map/commit/3dd3202c7c90d41d46f79fa773c141f7d8c7fec4) |
+| Manager 자격 변경 | [#799](https://github.com/digitie/kor-travel-docker-manager/pull/799) | [`bdbe4b4568`](https://github.com/digitie/kor-travel-docker-manager/commit/bdbe4b4568ef91af222ac7c9918e61cf8f8b3d0f) |
+| PinVi 일정과 날씨 푸시 | [#1008](https://github.com/digitie/pinvi/pull/1008) | [`0f7a3ddeb5`](https://github.com/digitie/pinvi/commit/0f7a3ddeb58d737716f059b7b22f3c125402d61b) |
+| PinVi 복귀 선언 | [#1009](https://github.com/digitie/pinvi/pull/1009) | [`585010c79b`](https://github.com/digitie/pinvi/commit/585010c79b4a8837834928df93321a7002a8662b) |
 
-두 후속 PR은 독립 검토 두 건과 CI를 통과한 뒤 병합했다. 각각의 병합 트리가 시험한 트리와 일치한다. 위의 운영 확인 결과는 해당 시점에 반영한 버전만 대상으로 한다.
+후속 PR은 독립 검토 두 건과 CI를 통과한 뒤 병합했다. 각각의 병합 트리가 시험한 트리와 일치한다. 위의 운영 확인 결과는 해당 시점에 반영한 버전만 대상으로 한다.
 
 ### 운영 설정과 지표
 
 - 일정 103개 중 실행 94개, 정지 9개다. 실행 여부, 시각, 시간대를 대조했다. 7개 앱 DB의 별도 저장 일정은 모두 0건이다. 센서는 통합 뒤 44개로 나머지 설정 차이가 없었다. 장기 관측 결과와 구분한다.
 - 19:13:27 KST 기준 직전 15분 동안 6개 대상의 응답이 정상이었다. 제공자 키 읽기 오류 지표가 있는 4개 앱에서 최댓값은 교체 전후 모두 0이었다. 지표가 없는 앱은 오류 수 집계에서 제외했다.
+
+### 19시대 후속 검증
+
+- [Transport 실측](../../tasks/T-527-overlap-forecast.md)에서 편집 창은 154~205ms에 열렸고 최종 미리보기 8회 중 6회가 2초를 넘었다. 두 폭 모두 저장하지 않았다.
+- [Manager #799](https://github.com/digitie/kor-travel-docker-manager/pull/799)는 검토 후 감사 정리·잠금 해제·같은 탭에서 재개한 패널의 재발급 문제를 보완했다. 독립 검토 두 건과 CI를 통과했다. 백엔드 전체 7,253건 통과, 101건 생략, 최종 패널 시험 21건 통과다. 서로 다른 탭과 직접 API 요청 사이의 중복 발급 방지까지 보장하지 않는다.
+- [PinVi #1008](https://github.com/digitie/pinvi/pull/1008)은 병합 뒤 5개 워크플로를 통과했다. Android 앱 빌드 24의 서명을 직전 23과 대조했다. 한국어 Android 15 에뮬레이터에서 기존 빌드 15 위에 설치하고 비행기 모드에서 권한창과 메인 화면을 확인했다. [#1009](https://github.com/digitie/pinvi/pull/1009)는 서버 복귀 대상으로 직전 운영본 #1007을 지정한다. 두 병합본의 모바일 소스 트리는 같다.
