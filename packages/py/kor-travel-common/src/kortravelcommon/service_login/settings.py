@@ -12,7 +12,7 @@ from .google import derive_verifier
 
 type Group = Literal["transport", "forest"]
 CALLBACK = "/auth/oauth/google/callback"
-WEB = {"fuel": "fuel", "ev": "ev", "forest": "fr"}
+WEB = {"fuel": "fuel", "ev": "ev", "parking": "pr", "forest": "fr"}
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -57,9 +57,9 @@ class Settings:
     def store(self) -> str:
         return "forest_auth" if self.group == "forest" else "fuel_ev_auth"
 
-    @property
-    def redirect_uri(self) -> str:
-        host = "fr-api" if self.group == "forest" else "fuel-api"
+    def redirect_uri(self, client: Client) -> str:
+        self.target(client)
+        host = "fuel-api" if client == "fuel-android" else WEB[client] + "-api"
         return f"https://{host}.{self.domain}{CALLBACK}"
 
     def target(self, client: Client) -> str:

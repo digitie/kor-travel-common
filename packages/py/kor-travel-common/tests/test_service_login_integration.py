@@ -29,6 +29,7 @@ API = {
 CALLBACK = "/auth/oauth/google/callback"
 ORIGINS = {
     "fuel": "https://fuel.digitie.mywire.org",
+    "parking": "https://pr.digitie.mywire.org",
     "ev": "https://ev.digitie.mywire.org",
     "forest": "https://fr.digitie.mywire.org",
 }
@@ -106,6 +107,16 @@ def group(app):
     return "forest" if app == "forest" else "transport"
 
 
+def gateway(app):
+    return {} if app == "forest" else {"X-KT-Login-Callback": "fuel" if app == ANDROID else app}
+
+
+def redirect(app):
+    return (
+        ORIGINS["fuel" if app == ANDROID else app].replace(".digitie.", "-api.digitie.") + CALLBACK
+    )
+
+
 def origin(app):
     return {} if app == ANDROID else {"Origin": ORIGINS[app]}
 
@@ -144,8 +155,9 @@ class Provider:
             code = form["code"][0]
             if code == "outage":
                 raise httpx.ConnectError("provider unavailable")
-            service, challenge = self.codes.pop(code)
-            assert form["redirect_uri"] == [API[service] + CALLBACK]
+            app, challenge = self.codes.pop(code)
+            service = group(app)
+            assert form["redirect_uri"] == [redirect(app)]
             assert form["client_id"] == [service + ".example.com"]
             assert form["grant_type"] == ["authorization_code"]
             if proof(form["code_verifier"][0]) != challenge:
@@ -235,12 +247,12 @@ def start(client, provider, app, remember=True):
     url = urlsplit(result.json()["authorize_url"])
     assert (url.scheme, url.netloc) == ("https", "accounts.google.com")
     params = parse_qs(url.query)
-    assert params["redirect_uri"] == [API[group(app)] + CALLBACK]
+    assert params["redirect_uri"] == [redirect(app)]
     assert params["client_id"] == [group(app) + ".example.com"]
     assert params["scope"] == ["openid email"] and params["code_challenge_method"] == ["S256"]
     assert params["code_challenge"] != [proof(verifier)] and verifier not in url.query
     code = secrets.token_urlsafe(32)
-    provider.codes[code] = group(app), params["code_challenge"][0]
+    provider.codes[code] = app, params["code_challenge"][0]
     return {"state": params["state"][0], "code": code}, verifier
 
 
@@ -249,7 +261,7 @@ def ticket(client, provider, app, remember=True):
     result = client.get(
         CALLBACK,
         params={**params, "return_to": "https://ignored.invalid"},
-        headers={"X-Forwarded-Host": "ignored.invalid"},
+        headers={**gateway(app), "X-Forwarded-Host": "ignored.invalid"},
     )
     assert result.status_code == 303 and not result.cookies
     assert result.headers["referrer-policy"] == "no-referrer"
@@ -258,7 +270,7 @@ def ticket(client, provider, app, remember=True):
         re.escape(destination(app)) + r"map_code=([A-Za-z0-9_-]{43})", result.headers["location"]
     )
     assert match and params["code"] not in provider.codes
-    replay = client.get(CALLBACK, params=params)
+    replay = client.get(CALLBACK, params=params, headers=gateway(app))
     assert replay.headers["location"] == destination(app) + "map_error=denied"
     return {"code": match[1], "code_verifier": verifier}
 
@@ -348,7 +360,7 @@ def test_shared_user_independent_sessions_and_android_exception(clients, provide
     transport = query("fuel_ev_auth", "-c", users)
     forest = query("forest_auth", "-c", users)
     assert transport and forest and transport != forest
-    assert query("fuel_ev_auth", "-c", grants).splitlines() == [transport] * 3
+    assert query("fuel_ev_auth", "-c", grants).splitlines() == [transport] * 4
     assert query("forest_auth", "-c", grants) == forest
 
     fuel = clients["fuel"]
@@ -357,7 +369,7 @@ def test_shared_user_independent_sessions_and_android_exception(clients, provide
     assert fuel.get("/map-auth/fuel/check", headers=mobile).status_code == 204
     failure(fuel.get("/map-auth/fuel/session", headers=mobile))
     failure(fuel.post("/map-auth/fuel/logout", headers={**mobile, **origin("fuel")}, json={}))
-    for other in ("ev", "forest"):
+    for other in ("ev", "parking", "forest"):
         failure(clients[other].get(f"/map-auth/{other}/check", headers=mobile))
     for headers in [
         {**web, **mobile},
@@ -372,7 +384,7 @@ def test_shared_user_independent_sessions_and_android_exception(clients, provide
     result = fuel.post("/map-auth/fuel/logout", headers={**web, **origin("fuel")}, json={})
     assert result.status_code == 204
     failure(fuel.get("/map-auth/fuel/check", headers=web))
-    for other in ("ev", ANDROID, "forest"):
+    for other in ("ev", "parking", ANDROID, "forest"):
         response = clients[other].get(
             f"/map-auth/{other}/check", headers=credential(other, tokens[other])
         )
@@ -387,11 +399,11 @@ def test_wrong_service_cannot_start_or_consume_state(clients, provider, app):
     params, _ = start(clients[app], provider, app)
     failure(wrong.get(CALLBACK, params=params))
     assert not provider.requests
-    result = clients[app].get(CALLBACK, params=params)
+    result = clients[app].get(CALLBACK, params=params, headers=gateway(app))
     assert result.headers["location"].startswith(destination(app) + "map_code=")
 
 
-@pytest.mark.parametrize("app", ["ev", "forest", ANDROID])
+@pytest.mark.parametrize("app", ["ev", "parking", "forest", ANDROID])
 @pytest.mark.parametrize("reason", ["consent", "unverified", "outage", "duplicate"])
 def test_denial_consumes_state_without_login(clients, provider, cluster, app, reason):
     client = clients[app]
@@ -406,7 +418,7 @@ def test_denial_consumes_state_without_login(clients, provider, cluster, app, re
     else:
         attempt["code"] = [params["code"], "duplicate"]
     for values in (attempt, params):
-        result = client.get(CALLBACK, params=values)
+        result = client.get(CALLBACK, params=values, headers=gateway(app))
         assert result.status_code == 303 and not result.cookies
         assert result.headers["location"] == destination(app) + "map_error=denied"
         provider.profile["email_verified"] = True
@@ -443,7 +455,7 @@ def test_expired_grants(clients, provider, cluster):
 
     params, _ = start(client, provider, "ev")
     expire()
-    response = client.get(CALLBACK, params=params)
+    response = client.get(CALLBACK, params=params, headers=gateway("ev"))
     assert response.headers["location"] == destination("ev") + "map_error=denied"
     assert not provider.requests
     body = ticket(client, provider, "ev")
@@ -506,11 +518,13 @@ def test_workspace_login_client(node_with_typescript, clients, provider, app, re
                 request = json.loads(line)
                 if "authorize" in request:
                     params = parse_qs(urlsplit(request["authorize"]).query)
-                    assert params["redirect_uri"] == [API[group(app)] + CALLBACK]
+                    assert params["redirect_uri"] == [redirect(app)]
                     code = secrets.token_urlsafe(32)
-                    provider.codes[code] = group(app), params["code_challenge"][0]
+                    provider.codes[code] = app, params["code_challenge"][0]
                     result = client.get(
-                        CALLBACK, params={"state": params["state"][0], "code": code}
+                        CALLBACK,
+                        headers=gateway(app),
+                        params={"state": params["state"][0], "code": code},
                     )
                     assert result.status_code == 303
                     prefix = destination(app) + "map_code="
@@ -543,7 +557,10 @@ def test_concurrent_callback_and_exchange_have_one_winner(clients, provider, clu
     client = clients[ANDROID]
     params, verifier = start(client, provider, ANDROID)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        callbacks = [pool.submit(client.get, CALLBACK, params=params) for _ in range(2)]
+        callbacks = [
+            pool.submit(client.get, CALLBACK, params=params, headers=gateway(ANDROID))
+            for _ in range(2)
+        ]
         results = [future.result(timeout=10) for future in callbacks]
         assert all(response.status_code == 303 for response in results)
         targets = [response.headers["location"] for response in results]
@@ -571,3 +588,14 @@ def test_store_failure_does_not_authorize_or_break_forest(clients, provider, clu
     finally:
         query("fuel_ev_auth", "-c", "GRANT SELECT ON map_auth.grants TO fuel_ev_auth")
     assert fuel.get("/map-auth/fuel/check", headers=web).status_code == 204
+
+
+@pytest.mark.parametrize("app", ["fuel", "ev", "parking", ANDROID])
+def test_wrong_transport_gateway_preserves_state(clients, provider, app):
+    client = clients[app]
+    params, _ = start(client, provider, app)
+    for other in ({}, gateway("ev" if app != "ev" else "parking"), list(gateway(app).items()) * 2):
+        failure(client.get(CALLBACK, params=params, headers=other))
+    assert not provider.requests
+    result = client.get(CALLBACK, params=params, headers=gateway(app))
+    assert result.headers["location"].startswith(destination(app) + "map_code=")

@@ -37,6 +37,11 @@ class LoginBoundary:
         client = request_client(request)
         if (client == "forest") != (self.group == "forest"):
             raise Denied
+        if scope["path"] == CALLBACK and self.group == "transport":
+            # Each gateway replaces this header with its own fixed client name.
+            expected = "fuel" if client == "fuel-android" else client
+            if request.headers.getlist("x-kt-login-callback") != [expected]:
+                raise Denied
         if self.pool is None:
             config = Settings.load(self.group)
             self.api.state.config = config

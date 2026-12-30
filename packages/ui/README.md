@@ -342,7 +342,7 @@ PinVi 웹은 기존 제공자 버튼을 유지하고 같은 경로의 `RememberM
 ```ts
 import { createMapAuthClient, createWebProof } from "@kor-travel/ui/login-client";
 
-const auth = createMapAuthClient("fuel"); // "ev" 또는 "forest"도 가능
+const auth = createMapAuthClient("fuel"); // "ev", "parking", "forest"도 가능
 const { verifier, challenge } = await createWebProof();
 const url = await auth.start(challenge, remember);
 // 앱에서 verifier, 시각, 복귀 경로를 탭별로 저장한 뒤 location.assign(url) 호출

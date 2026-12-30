@@ -309,3 +309,22 @@ def shelter_points(zip_bytes: bytes) -> list[dict]:
 | KNPS FILE_000000003681543 | 실자료와 SDK 2023 fixture 바이트 일치. 22건 모두 경도 124~132·위도 33~39 이내, 전체 속성 GeoJSON 왕복, 속성을 정수 id로 매핑한 뒤 SHP ZIP 왕복 |
 
 소비 앱 배포·통합 전환은 NOT_RUN(별도 소비자 작업). 이 검증은 후보 wheel의 파일 입출력에 한정한다.
+
+### Google 로그인
+
+API에서만 `service-login` extra를 사용한다. 기존 미들웨어를 설정한 뒤
+`kortravelcommon.service_login.install(app, group="transport")` 또는
+`group="forest"`를 한 번 호출한다. PinVi는 Google 모듈과 기존 회원 저장소를 사용한다.
+
+Transport는 Fuel 웹·Android, EV, Parking Radar에 하나의 Google 웹 클라이언트와
+`fuel_ev_auth` DB를 쓴다. 개별 서비스의 세션과 리디렉션은 분리한다. 각 API
+게이트웨이는 콜백에서 요청자가 보낸 `X-KT-Login-Callback`을 각각
+`fuel`(Android 포함), `ev`, `parking`으로 덮어쓴다. 콜백 주소는 각
+fuel-api, ev-api, pr-api 호스트의 `/auth/oauth/google/callback`이다.
+Forest는 fr-api와 `forest_auth`를 단독으로 사용한다. 공개망에서 백엔드에
+직접 접근하지 못하게 하고 콜백 쿼리와 인증 헤더를 기록하지 않는다.
+
+각 서비스의 TRANSPORT_MAP_AUTH_ 또는 FOREST_MAP_AUTH_ 접두사로
+DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PKCE_SECRET을 주입한다.
+인증 DB는 해당 호스트에서만 sql/provision.sql의 auth_store를 지정해 준비한다.
+기존 DB는 같은 스크립트로 허용 클라이언트를 갱신한다.

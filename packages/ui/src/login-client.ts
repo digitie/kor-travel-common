@@ -21,7 +21,7 @@ export async function createWebProof() {
   return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
-export type WebMapClient = "fuel" | "ev" | "forest";
+export type WebMapClient = "fuel" | "ev" | "parking" | "forest";
 export type MapSession = { authenticated: true; remember_me: boolean };
 export type AndroidSession = MapSession & { token: string };
 
@@ -77,7 +77,7 @@ export function createMapAuthClient(
     if (!origin.startsWith("https://") || new URL(origin).origin !== origin || !options?.fetch) {
       throw new Error("Android 인증 서버 설정 오류");
     }
-  } else if (origin || !["fuel", "ev", "forest"].includes(client)) {
+  } else if (origin || !["fuel", "ev", "parking", "forest"].includes(client)) {
     throw new Error("웹 인증 서버 설정 오류");
   }
   const root = origin + "/map-auth/" + client + "/";
@@ -87,7 +87,7 @@ export function createMapAuthClient(
     const bearer = native && (action === "session" || action === "logout");
     if (bearer && !validToken(token)) throw new Error("Android 세션 오류");
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), client === "fuel" || client === "ev" ? 12000 : 15000);
+    const timer = setTimeout(() => controller.abort(), client === "forest" ? 15000 : 12000);
     try {
       const response = await send(root + action, {
         method: body ? "POST" : "GET",

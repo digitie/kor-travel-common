@@ -76,7 +76,7 @@ async def start(
     await db.commit()
     return google.authorization_url(
         client_id=config.client_id,
-        redirect_uri=config.redirect_uri,
+        redirect_uri=config.redirect_uri(client),
         state=state,
         verifier=config.verifier(state),
     )
@@ -116,7 +116,7 @@ async def callback(
                 verifier=config.verifier(state),
                 client_id=config.client_id,
                 client_secret=key,
-                redirect_uri=config.redirect_uri,
+                redirect_uri=config.redirect_uri(client),
             )
         identity = google.verified_identity(info)
     except (ValueError, TypeError, httpx.HTTPError):

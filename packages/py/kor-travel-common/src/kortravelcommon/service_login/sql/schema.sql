@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS map_auth.users (
 CREATE TABLE IF NOT EXISTS map_auth.grants (
     digest varchar(64) PRIMARY KEY CHECK (digest ~ '^[a-f0-9]{64}$'),
     client varchar(12) NOT NULL CHECK (
-        (current_database() = 'fuel_ev_auth' AND client IN ('fuel','ev','fuel-android'))
+        (current_database() = 'fuel_ev_auth' AND client IN ('fuel','ev','parking','fuel-android'))
         OR (current_database() = 'forest_auth' AND client = 'forest')
     ),
     kind varchar(8) NOT NULL CHECK (kind IN ('state','code','session')),
@@ -60,6 +60,19 @@ CREATE TABLE IF NOT EXISTS map_auth.grants (
     CHECK ((kind = 'state') = (user_id IS NULL)),
     CHECK ((kind = 'session') = (challenge IS NULL))
 );
+-- Upgrade a previously provisioned Transport store without deleting existing sessions.
+DO $$
+BEGIN
+    IF current_database() = 'fuel_ev_auth' AND EXISTS (
+        SELECT FROM pg_constraint WHERE conrelid = 'map_auth.grants'::regclass
+        AND conname = 'grants_client_check' AND position('parking' in pg_get_constraintdef(oid)) = 0
+    ) THEN
+        ALTER TABLE map_auth.grants DROP CONSTRAINT grants_client_check,
+          ADD CONSTRAINT grants_client_check CHECK (
+            current_database()='fuel_ev_auth' AND client IN ('fuel','ev','parking','fuel-android')
+          );
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS grants_expires_at_idx ON map_auth.grants (expires_at);
 CREATE INDEX IF NOT EXISTS grants_user_idx ON map_auth.grants (user_id) WHERE user_id IS NOT NULL;
 -- 공용 PostgresRateLimitBackend와 같은 고정 구간 형식이다.

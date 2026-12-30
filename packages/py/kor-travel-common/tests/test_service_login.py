@@ -51,7 +51,7 @@ def test_service_secret_and_db_scope(monkeypatch):
     assert key not in repr(config)
     with pytest.raises(StoreUnavailable):
         _url(config)
-    assert config.redirect_uri.startswith("https://fuel-api.")
+    assert config.redirect_uri("fuel").startswith("https://fuel-api.")
     assert config.target("ev").startswith("https://ev.")
     monkeypatch.setenv("TRANSPORT_MAP_AUTH_DOMAIN", "invalid.test/redirect")
     with pytest.raises(ValueError):
