@@ -1,6 +1,6 @@
-# T-482b transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로
+# T-482b transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로 — 완료 (2026-12-30, PR #384)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 CI(backend)·배포 뒤 sensor 확인
 - 선행: 없음
@@ -48,7 +48,7 @@ backend/tests/**
 
 - [x] 인프라 재시도 sensor가 1개이고 그 sensor의 대상 job이 바꾸기 전 3개와 같다(시험).
 - [x] `backend` job이 통과한다.
-- [ ] 배포 뒤 옛 sensor가 목록에 없다. 확인하지 못하면 `NOT_RUN(배포)`.
+- [x] 배포 뒤 옛 sensor 세 개가 목록에서 사라졌다.
 
 ## 검증 명령
 
@@ -72,3 +72,13 @@ cd backend && uv sync --locked --extra dev && uv run pytest -q
 ## 2026-12-30 배포 전 증거
 
 [Transport #491](https://github.com/digitie/kor-travel-transport/pull/491)에서 backend-tests 1~4와 backend, gate가 통과했다. [Manager #795](https://github.com/digitie/kor-travel-docker-manager/pull/795)도 병합했다. 배포 전 저장 상태에는 기존 센서 3개가 켜져 있고 통합 센서는 없었다. 실제 교체 전 이 상태를 다시 읽고, 교체 뒤 같은 활성 상태를 확인해야 한다. 운영 전환은 이번 패키지 버전 고정에 포함하지 않는다.
+
+## 2026-12-30 최종 대조
+
+교체 전 Transport의 개별 재시도 센서 세 개가 모두 RUNNING이었고 통합 센서는 등록되지 않았다. Manager의 이전·복원 계약 34건을 검사했다. 기존 상태가 섞였거나 대상의 기본값이 RUNNING이면 전환을 거부한다.
+
+[Transport #494](https://github.com/digitie/kor-travel-transport/pull/494)의 운영 백엔드와 코드 서버는 2cd6a9a0af다. [#493](https://github.com/digitie/kor-travel-transport/pull/493)은 분리 복귀용으로 등록만 했다. 18:50:21 KST에 기존 32개 정지를 확인하고 새 구성 30개가 정지 상태일 때 전환했다. 18:56:09에 30개가 모두 RUNNING이었고, 18:57:41에 안정 확인을 마쳤다.
+
+- 서로 다른 세 작업을 감시하는 transport_infra_retry만 남고 예전 세 이름은 사라졌다. 주기는 60초다. 18:57:53에 최근 세 번의 평가 결과가 SKIPPED였다. 이는 새로 재시도할 실행이 없었다는 뜻이다. 18:58:15에 복원 검증기가 실제 평가와 대상 세 개를 확인했다.
+- 두 호스트의 등록 항목 149개가 147개로 바뀌었다. 바뀐 세 이름을 새 이름 하나로 대응시킨 후 누락·상태 불일치·주기 차이는 모두 0건이다.
+- 일시 정지 중 18:51 실시간 수집은 지나갔다. 18:56 정기 실행이 18:56:37에 시작해 18:58:06에 성공했다. 수동 소급 실행은 하지 않았다.
