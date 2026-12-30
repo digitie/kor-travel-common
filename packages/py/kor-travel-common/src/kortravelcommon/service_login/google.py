@@ -80,12 +80,13 @@ async def exchange_userinfo(
     client_secret: str,
     redirect_uri: str,
 ) -> dict[str, Any]:
+    key = client_secret
     response = await client.post(
         "https://oauth2.googleapis.com/token",
         follow_redirects=False,
         data={
             "client_id": client_id,
-            "client_secret": client_secret,
+            "client_secret": key,
             "redirect_uri": redirect_uri,
             "grant_type": "authorization_code",
             "code": code,
@@ -95,12 +96,12 @@ async def exchange_userinfo(
     if response.status_code != 200:
         raise ValueError("Google token exchange rejected")
     tokens = response.json()
-    token = tokens.get("access_token") if isinstance(tokens, dict) else None
-    if not isinstance(token, str) or not re.fullmatch("[!-~]+", token):
+    bearer = tokens.get("access_token") if isinstance(tokens, dict) else None
+    if not isinstance(bearer, str) or not re.fullmatch("[!-~]+", bearer):
         raise ValueError("invalid Google token response")
     response = await client.get(
         "https://openidconnect.googleapis.com/v1/userinfo",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {bearer}"},
         follow_redirects=False,
     )
     if response.status_code != 200:

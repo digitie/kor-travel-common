@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 import asyncio
+import secrets
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import URL
 
 from kortravelcommon.service_login import google, install
 from kortravelcommon.service_login.settings import Settings
@@ -35,15 +37,17 @@ def test_no_configuration_keeps_host_available(monkeypatch, group, client, other
 
 
 def test_service_secret_and_db_scope(monkeypatch):
+    key = secrets.token_urlsafe()
+    db = URL.create("postgresql+asyncpg", "forest_auth", key, "localhost", database="forest_auth")
     for k, v in dict(
         GOOGLE_CLIENT_ID="id",
-        GOOGLE_CLIENT_SECRET="secret",
-        PKCE_SECRET="k" * 40,
-        DATABASE_URL="postgresql+asyncpg://forest_auth:example@localhost/forest_auth",
+        GOOGLE_CLIENT_SECRET=key,
+        PKCE_SECRET=secrets.token_urlsafe(),
+        DATABASE_URL=db.render_as_string(hide_password=False),
     ).items():
         monkeypatch.setenv("TRANSPORT_MAP_AUTH_" + k, v)
     config = Settings.load("transport")
-    assert "example" not in repr(config)
+    assert key not in repr(config)
     with pytest.raises(StoreUnavailable):
         _url(config)
     assert config.redirect_uri.startswith("https://fuel-api.")
@@ -70,15 +74,17 @@ def test_rejected_identity(verified, email):
 @pytest.mark.parametrize("phase", ["token", "userinfo", "valid"])
 def test_google_only_uses_pinned_endpoints(phase):
     visited = []
+    key = secrets.token_urlsafe()
+    value = secrets.token_urlsafe()
 
     def send(request):
         visited.append(request.url.host)
         if request.url.host == "oauth2.googleapis.com":
             assert parse_qs(request.content.decode())["code_verifier"] == ["proof"]
             if phase != "token":
-                return httpx.Response(200, json={"access_token": "token"})
+                return httpx.Response(200, json={"access_token": value})
         else:
-            assert request.headers["authorization"] == "Bearer token"
+            assert request.headers["authorization"] == f"Bearer {value}"
             if phase == "valid":
                 return httpx.Response(
                     200, json=dict(sub="id", email="test@example.com", email_verified=True)
@@ -94,7 +100,7 @@ def test_google_only_uses_pinned_endpoints(phase):
                 code="grant",
                 verifier="proof",
                 client_id="client",
-                client_secret="secret",
+                client_secret=key,
                 redirect_uri="https://example.org/return",
             )
 

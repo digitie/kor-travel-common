@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from sqlalchemy import URL
 
 pytestmark = pytest.mark.pg
 STORES = {"transport": "fuel_ev_auth", "forest": "forest_auth"}
@@ -149,7 +150,8 @@ class Provider:
             assert form["grant_type"] == ["authorization_code"]
             if proof(form["code_verifier"][0]) != challenge:
                 return httpx.Response(400)
-            return httpx.Response(200, json={"access_token": "synthetic"})
+            value = "synthetic"
+            return httpx.Response(200, json={"access_token": value})
         if str(request.url) != "https://openidconnect.googleapis.com/v1/userinfo":
             pytest.fail("unexpected outbound HTTP request")
         assert request.headers["authorization"] == "Bearer synthetic"
@@ -180,7 +182,13 @@ def configured(cluster, monkeypatch, provider):
         monkeypatch.delenv(prefix + "DOMAIN", raising=False)
         monkeypatch.setenv(
             prefix + "DATABASE_URL",
-            f"postgresql+asyncpg://{db}:{secrets.token_urlsafe()}@/{db}?host={sock}",
+            URL.create(
+                "postgresql+asyncpg",
+                db,
+                secrets.token_urlsafe(),
+                database=db,
+                query={"host": str(sock)},
+            ).render_as_string(hide_password=False),
         )
         monkeypatch.setenv(prefix + "GOOGLE_CLIENT_ID", service + ".example.com")
         monkeypatch.setenv(prefix + "GOOGLE_CLIENT_SECRET", secrets.token_urlsafe())

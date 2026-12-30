@@ -127,7 +127,8 @@ export function createMapAuthClient(
       const session = parseSession(data);
       if (!native) return session;
       if (!data || !("token" in data) || !validToken(data.token)) invalid();
-      return { ...session, token: data.token };
+      const { token } = data;
+      return { ...session, token };
     },
     async session(token?: string) {
       const data = await request("session", undefined, token);

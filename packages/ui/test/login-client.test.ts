@@ -49,9 +49,10 @@ it.each(["fuel", "ev", "forest"] as const)("%s 웹 요청은 같은 출처에서
 });
 
 it("Android는 쿠키 없이 session과 logout에만 토큰을 보낸다", async () => {
+  const value = "fixture";
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ authorize_url: url }))
-    .mockResolvedValueOnce(Response.json({ ...session, token: "fixture" }))
+    .mockResolvedValueOnce(Response.json({ ...session, token: value }))
     .mockResolvedValueOnce(new Response(null, { status: 401 }))
     .mockResolvedValueOnce(new Response(null, { status: 401 }));
   const auth = createMapAuthClient("fuel-android", { origin, fetch: send });

@@ -109,12 +109,13 @@ async def callback(
         return failed
     try:
         async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as http:
+            key = config.client_secret
             info = await google.exchange_userinfo(
                 client=http,
                 code=code,
                 verifier=config.verifier(state),
                 client_id=config.client_id,
-                client_secret=config.client_secret,
+                client_secret=key,
                 redirect_uri=config.redirect_uri,
             )
         identity = google.verified_identity(info)

@@ -41,15 +41,15 @@ class Settings:
                 raise ValueError("missing service login configuration")
             return value
 
-        secret = required("PKCE_SECRET")
-        if len(secret) < 32 or secret == required("GOOGLE_CLIENT_SECRET"):
+        key = required("PKCE_SECRET")
+        if len(key) < 32 or key == required("GOOGLE_CLIENT_SECRET"):
             raise ValueError("invalid PKCE configuration")
         return cls(
             group,
             domain,
             required("GOOGLE_CLIENT_ID"),
             required("GOOGLE_CLIENT_SECRET"),
-            secret,
+            key,
             required("DATABASE_URL"),
         )
 
