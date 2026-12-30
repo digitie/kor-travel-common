@@ -17,7 +17,7 @@ export type ExternalKey = {
   revoked_by: string | null;
   per_minute: number | null;
   per_day: number | null;
-  /** 허용한 사이트. 빈 목록은 헤더로만 받고, `null`은 받는 방법에 제한이 없는 예전 키다. */
+  /** 허용한 사이트. 빈 목록은 헤더로만 받고, `null`은 헤더로만 받는 예전 키다. */
   sites: string[] | null;
   last_used_at: string | null;
   today_requests: number;
