@@ -83,3 +83,7 @@ git diff --check
 - Python 1.19.1 후보의 변경은 공용 겹침 예측과 대기열 계산에 한정했다. 읽기 전용 Map 화면은 UI 1.18.0을 그대로 사용했다. 저장 경로, 정책과 경보 기준은 바꾸지 않았다.
 - Ubuntu 26.04 WSL ext4와 격리 PostgreSQL 18.7에서 `test_overlap_forecast`, `test_schedule_overlap`, `test_schedule_apply`, `ops/test_collection_console_pg` 473건 통과. `test_schedule_settings`, `test_collection_load`, `test_collection_spec`, `test_collection_unmeasured`, `test_cron_period` 191건 통과. 두 묶음 모두 실패와 생략은 0건이다.
 - 최종 통합본의 전체 시험과 독립 승인 두 건은 별도다. 이 시험으로 앱의 실제 저장값 이관, 변경 직후 경보와 잠금의 모든 경로, Manager 선행 배포, 운영 수집 부하를 판정할 수 없어 IN_PROGRESS를 유지한다.
+
+## 2026-12-30 배포 전 재현
+
+같은 위치의 다른 일정만 반환했을 때 Transport 모의 요청은 04:40으로 바뀌었다고 응답했으나 DB에는 03:40이 남았다. 관리하는 일정의 실제 적용 값과 저장 판을 함께 검증한다. 잠근 일정에 기본값을 명시한 요청도 쓰기 전에 확인한다.
