@@ -1,6 +1,6 @@
 # Common 1.18.1·Python 1.19.1 적용 검증
 
-[검증 목록 #380](https://github.com/digitie/kor-travel-common/pull/380)의 21건을 추적한다. T-506은 [완료 원장](../../tasks-done.md)에 반영됐다. 나머지 판정은 [열린 작업](../../tasks.md)과 각 상세 기록에서 확인한다.
+[검증 목록 #380](https://github.com/digitie/kor-travel-common/pull/380)의 21건을 추적한다. T-502와 T-506은 [완료 원장](../../tasks-done.md)에 반영됐다. 나머지 판정은 [열린 작업](../../tasks.md)과 각 상세 기록에서 확인한다.
 
 ## 제작본과 시험
 
@@ -42,3 +42,7 @@
 | Manager | [#797](https://github.com/digitie/kor-travel-docker-manager/pull/797) | [`dd3eecc1dd`](https://github.com/digitie/kor-travel-docker-manager/commit/dd3eecc1ddaabc4ad1164c082042a00dc6030cbe) |
 | Geo | [#748](https://github.com/digitie/kor-travel-geo/pull/748) | [`056404d12f`](https://github.com/digitie/kor-travel-geo/commit/056404d12fcb37420747a7faebdee53f55c2452e) |
 | Concierge | [#383](https://github.com/digitie/kor-travel-concierge/pull/383) | [`b22e09992f`](https://github.com/digitie/kor-travel-concierge/commit/b22e09992fc529f58331e41fec877b96fa51a251) |
+| Forest | [#65](https://github.com/digitie/kor-travel-forest/pull/65) | [`25642a0bf0`](https://github.com/digitie/kor-travel-forest/commit/25642a0bf00993bc209846266ba772c0b597eec1) |
+| Transport 복귀용 | [#493](https://github.com/digitie/kor-travel-transport/pull/493) | [`0de66250d5`](https://github.com/digitie/kor-travel-transport/commit/0de66250d58ed3e0a07d26d8a90ac9b0355d4dd7) |
+| PinVi | [#1006](https://github.com/digitie/pinvi/pull/1006) | [`5344027aae`](https://github.com/digitie/pinvi/commit/5344027aae2d23d03e7932819102c25939f5866e) |
+| Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | [`06dfc347d1`](https://github.com/digitie/kor-travel-weather/commit/06dfc347d127d0ce8148dd297171a627f5dd8444) |
