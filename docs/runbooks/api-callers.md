@@ -176,6 +176,8 @@ migration을 해도 이미 발급한 키는 지금의 조건을 그대로 유지
 
 ### 관리 화면
 
+아래 표와 기존 채택 절차는 T-524 전환 전의 동작을 기록한다. 새 버전은 이 문서 끝의 여섯 앱 외부 읽기 전환 규칙을 우선한다. Map도 브라우저 키를 발급하고 Geo도 두 위치의 키를 함께 받지 않는다.
+
 `@kor-travel/ui/public-api-keys`의 `ExternalKeysScreen`에 앱의 요청 함수를 준다. 응답은 Python 모델의 JSON을 그대로 넣는다.
 
 ```tsx
@@ -226,3 +228,13 @@ forest와 Transport는 `on_reject=hidden_rejection`과 `networks`를, Weather는
 | forest, Transport, Weather, PinVi | 없음 | 없음 | 외부에 열기로 정한 뒤 같은 순서로 새로 만든다 |
 
 채택 전후로 이미 발급한 키 하나로 헤더와 주소의 답이 같은지 확인한다. 실제로 외부에 열거나 키를 발급하는 것은 소유자가 정하며, 그 전에 내보낼 자료마다 출처의 이용 조건을 확인한다. 한 장소에 여러 출처의 값이 섞이면 칸마다 확인한다.
+
+## T-524 · 여섯 앱 외부 읽기 전환
+
+외부 읽기의 헤더는 Geo `X-KTG-API-Key`, Concierge `X-KTC-API-Key`, Map `X-KTM-API-Key`, Forest `X-KTF-API-Key`, Transport `X-KTT-API-Key`, Weather `X-KTW-API-Key`다. Map의 `X-Kor-Travel-Map-Api-Key`와 Concierge의 `X-API-Key`는 전환 중 한 이름으로만 받는다. 중복이나 헤더와 주소의 혼용은 값이 같아도 거절한다.
+
+- 앱은 관리자 프록시와 역할 또는 내부 호출자의 목적별 서비스 인증을 먼저 검사한다. 보낸 인증이 틀리면 외부 키나 IP 대역만으로 통과시키지 않는다. 사용자 지도에는 별도 로그인 세션이 필요하다.
+- 브라우저 키의 주소 전달은 앱이 지정한 공개 읽기 경로의 GET·HEAD만 허용한다. 헤더도 같은 범위이며 아래 Geo 예외만 추가한다. 서비스 토큰·관리자 키는 주소로 받지 않는다. 브라우저용은 허용 사이트를 등록해 발급하고 `?key=`를 쓸 수 있다. 사이트 없는 옛 키와 대체 키는 헤더로 전환한다. 프록시·앱·오류 기록에 주소의 키를 남기지 않는다.
+- 전환 전에 앱마다 기존 호출자의 헤더·주소·서비스 토큰 유무를 값 없이 조사한다. 옛 주소 키 이용자는 허용 사이트가 있는 브라우저 키로 교체하고, 익명 외부 이용자는 키를 발급받는다. 내부 이용자는 서비스 인증을 먼저 연결한다. 호출자 전환과 거절 시험 뒤 운영에 반영한다.
+
+Geo는 본문 조회용 POST 여섯 개만 `header_read_posts`에 지정한다. 대상은 `/v2/geocode`, `/v2/reverse`, `/v2/search`, `/v2/regions/within-radius`, `/v2/dataset/version`, `/v2/dataset/history`다. 다른 다섯 앱은 비워 둔다. 이때도 `?key=`는 금지한다. 허용 목록에 외부 변경 기능이나 관리자 기능은 등록하지 않는다. 기존 고정 키와 외부 키가 헤더를 공유하는 앱은 `credential`로 중복부터 검사하고, 서버 인증에 해당하지 않는 경우에만 `check`로 공개 읽기를 확인한다.
