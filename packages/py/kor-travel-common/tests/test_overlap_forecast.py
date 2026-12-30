@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 import pytest
 from test_schedule_overlap import DAYS, JOBS, LIMIT, RUSHES, SERVER, _crowded, _wait
 
+import kortravelcommon.overlap_forecast as overlap
 from kortravelcommon.overlap_forecast import (
     NEEDED_RUNS,
     Forecast,
@@ -442,6 +443,69 @@ def test_a_change_that_fits_beside_the_others_replays_nothing(
     assert late == {long.key: 0.0}
 
 
+def test_busy_fifo_joins_multiple_handoffs_and_keeps_every_neighbour() -> None:
+    """두 자리를 동시에 바꾸면 마지막에 들어온 수집 외에 먼저 들어온 수집도 만난다."""
+    jobs = [
+        PlannedJob("a", "mine", "30 1 * * *", 900),
+        PlannedJob("a", "y", "0 2 * * *", 300),
+        PlannedJob("a", "z", "0 2 * * *", 300),
+        PlannedJob("a", "a", "1 2 * * *", 300),
+        PlannedJob("a", "b", "1 2 * * *", 300),
+        PlannedJob("a", "c", "1 2 * * *", 300),
+        PlannedJob("a", "d", "1 2 * * *", 300),
+    ]
+    world = World(jobs, DAYS[0], 3, total=3, limit=3, repeats=4)
+    changed = replace(jobs[0], cron="0 2 * * *")
+    found, _ = world.change(changed)
+    assert found and found.others == (("a", "a"), ("a", "b"))
+    _same(world, jobs, changed, total=3, limit=3)
+
+
+def test_busy_fifo_edits_match_fresh_draws_and_do_not_share_mutable_state() -> None:
+    """같은 수집의 연속 편집, 다른 수집과 동시 편집, 취소 뒤에도 기준 계산과 같다."""
+    samples = (10, 59, 60, 350, 660, 1200, 1800, 3600)
+    jobs = [
+        PlannedJob("a", str(i), cron, 900, samples=samples, priority=2)
+        for i, cron in enumerate((
+            "40 3 * * *", "*/10 * * * *", "0,1,5 * * * *", "0,30 * * * *",
+            "0,10,40 * * * *", "0,1 * * * *", "*/15 * * * *", "5 3 * * *",
+        ))
+    ]
+    world = World(jobs, DAYS[0], 2, total=4, limit=4, repeats=4)
+    edits = [replace(jobs[0], cron=f"{m} 3 * * *") for m in (10, 20, 30, 41, 11, 21, 31)]
+    edits += [replace(jobs[1], cron="*/3 * * * *"), replace(jobs[2], cron="59 23 * * *")]
+    with pytest.raises(ForecastStopped):
+        world.prepare(jobs[0].key, stop=lambda: True)
+    world.prepare(jobs[0].key)
+    cached = world._others
+    assert cached is not None
+    stops = iter((False, True))
+    with pytest.raises(ForecastStopped):
+        world.change(edits[0], stop=lambda: next(stops))
+    for job in edits:
+        _same(world, jobs, job, total=4, limit=4)
+        if job.key == jobs[0].key:
+            assert world._others is cached
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        together = list(pool.map(world.change, edits))
+    assert together == [world.change(job) for job in edits]
+
+
+@pytest.mark.parametrize("constraint", ["priority", "pool", "limit"])
+def test_busy_queue_keeps_the_general_rules(
+    constraint: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs = [PlannedJob("a", str(i), "0 * * * *", 1300) for i in range(8)]
+    if constraint == "priority":
+        jobs[1] = replace(jobs[1], priority=1)
+    if constraint == "pool":
+        jobs[1] = replace(jobs[1], slots=(("pool", 1),))
+    limit = 2 if constraint == "limit" else 3
+    world = World(jobs, DAYS[0], 2, total=3, limit=limit, repeats=3)
+    monkeypatch.setattr(overlap, "_replay_fifo", lambda *_: pytest.fail("선착순 적용"))
+    _same(world, jobs, replace(jobs[0], cron="5 * * * *"), total=3, limit=limit)
+
+
 def test_fixed_durations_use_one_simulation(monkeypatch: pytest.MonkeyPatch) -> None:
     """같은 초만 있는 과밀 일정도 40회분의 빈도와 첫 예시를 한 번에 구한다."""
     jobs = [
@@ -451,17 +515,18 @@ def test_fixed_durations_use_one_simulation(monkeypatch: pytest.MonkeyPatch) -> 
     change = replace(jobs[0], cron="10 * * * *")
     calls: Counter[str] = Counter()
 
-    def count(name: str) -> None:
-        original = getattr(RunQueue, name)
+    def count(owner: object, name: str) -> None:
+        original = getattr(owner, name)
 
         def run(*args: object, **kwargs: object) -> object:
             calls[name] += 1
             return original(*args, **kwargs)
 
-        monkeypatch.setattr(RunQueue, name, run)
+        monkeypatch.setattr(owner, name, run)
 
-    count("play")
-    count("replay")
+    count(RunQueue, "play")
+    count(RunQueue, "replay")
+    count(overlap, "_replay_fifo")
 
     def simulate(repeats: int) -> tuple[dict[tuple[str, str], Forecast], Forecast | None]:
         world = World(jobs, DAYS[0], 2, total=2, limit=2, repeats=repeats)
@@ -472,7 +537,7 @@ def test_fixed_durations_use_one_simulation(monkeypatch: pytest.MonkeyPatch) -> 
 
     once = simulate(1)
     work = calls.copy()
-    assert work["play"] and work["replay"]
+    assert work["play"] and work["_replay_fifo"] and not work["replay"]
     calls.clear()
     assert simulate(40) == once
     assert calls == work

@@ -18,6 +18,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from heapq import heapreplace
 from operator import itemgetter
 from statistics import fmean, median
 
@@ -28,6 +29,7 @@ from .schedule_overlap import (
     SHORTEST_CROWD,
     WARM_UP,
     Cuts,
+    Fire,
     Periods,
     PlannedJob,
     PlannedRun,
@@ -361,6 +363,8 @@ def _daily(job: PlannedJob, start: datetime, days: int) -> bool:
 
 _LATE = int(LONG_WAIT.total_seconds())
 _END = 1 << 62
+_REJOIN_STRIDE = 8
+"""선착순 재계산에서 원래 대기열과 다시 비교할 간격. 단위는 끊을 수 있는 시점의 수다."""
 _INSIDE: tuple[int, int, list[Span]] = (-1, -1, [])
 """앞의 회차 때문에 달라지는 동안에 든 회차."""
 
@@ -398,14 +402,97 @@ class _Gone:
     달라지는 동안에 든 회차는 끝이 -1이다."""
 
 
+def _replay_fifo(
+    fires: Sequence[Fire], lengths: Sequence[int], index: int, cuts: Cuts, cut: int,
+    when: int, mine: int, table: _Table, days: set[tuple[int, int]],
+) -> tuple[int, dict[int, set[int]]]:
+    """우선순위가 같고 전체 자리만 기다리면 먼저 온 순서대로 가장 빨리 날 자리를 예약한다.
+
+    시작 전에 같은 수집의 다음 회차가 와도 건너뛰므로, 수집마다 예약한 끝만 있으면 된다.
+    자리 수와 겹침 기준이 같아서 자리가 다 찬 동안을 여기서 바로 알 수 있다.
+    """
+    marks, states, limit = cuts.times, cuts.running, cuts.limit
+    since = marks[cut] if cut >= 0 else -1
+    first, last = table.first, table.last
+    ends = [-1] * len(table.jobs)
+    running = states[cut] if cut >= 0 else ()
+    free = [-1] * (limit - len(running))
+    for run in running:  # 끝나는 순서로 적혀 있어 그대로 최소 힙이다.
+        i, end = run & JOB, run >> BITS
+        ends[i] = end
+        free.append(end)
+    began = since
+    mark = bisect_right(marks, when)
+    check = marks[mark] if mark < len(marks) else _END
+    # 회차마다 처음 만난 1분 이상 겹침만 센다. 아직 이어질 수 있는 구간은 따로 둔다.
+    hits: dict[int, set[int]] = {}
+    pending: dict[int, set[int]] = {}
+    own = -1
+    least = SHORTEST_CROWD.total_seconds()
+    left = right = filling = -1
+    done = _END
+    size = len(fires)
+    while index < size:
+        fire, _, i, number = fires[index]
+        # 앞의 예약이 모두 시작했고 한 자리라도 비었다. 그때 도는 수집과 종료 시각이 모두
+        # 원래와 같아진 뒤에만 나머지를 재사용한다. 같은 시각의 도착은 한꺼번에 처리한다.
+        if fire >= check and free[0] < fire and began < fire:
+            mark = bisect_right(marks, fire, mark) - 1
+            at = marks[mark]
+            if began < at and free[0] < at and ends[mine] <= at:
+                state = states[mark]
+                for run in state:
+                    if ends[run & JOB] != run >> BITS:
+                        break
+                else:
+                    if len(state) == sum(end > at for end in free):
+                        done = at
+                        break
+            # 모든 시각마다 비교하는 대신 몇 회차 더 계산해도 결과는 같다.
+            mark += _REJOIN_STRIDE
+            check = marks[mark] if mark < len(marks) else _END
+        index += 1
+        if ends[i] > fire:
+            continue
+        began = free[0] if free[0] > fire else fire
+        end = began + lengths[number]
+        ends[i] = end
+        heapreplace(free, end)
+        if began - fire >= _LATE and first <= fire < last:
+            days.add((i, (fire - first) // 86400))
+        if i == mine:
+            own = fire
+        if free[0] <= began:
+            filling = began
+            continue
+        if began > right:  # 맞닿은 구간은 길이를 재기 전에 잇는다.
+            if pending:
+                if right - left >= least:
+                    hits.update(pending)
+                pending.clear()
+            left = began
+        right = free[0]
+        if ends[mine] > began and first <= own < last and own not in hits:
+            # 시작 순서로 보므로 처음에는 현재 실행 전부, 그 뒤에는 새로 들어온 실행만 더한다.
+            if own not in pending or filling == began:  # 동시에 여러 자리가 바뀔 수도 있다.
+                pending.setdefault(own, set()).update(
+                    k for k, until in enumerate(ends) if until > began and k != mine
+                )
+            else:
+                pending[own].add(i)
+    if right - left >= least:
+        hits.update(pending)
+    return done, hits
+
+
 class World:
     """한 서버의 7일을 여러 번 계산해 둔 것. 수집 하나의 주기만 바꾼 답을 `change`로 빨리 얻는다.
 
     주기를 바꾸면 그 수집이 돌던 때와 새로 도는 때부터 달라지다가, 도는 수집이 다시 같아지면 그
     뒤는 같다. 그래서 달라지는 동안만 다시 계산한다. 걸린 시간도 같은 값을 쓰므로 처음부터 다시
-    계산한 답과 같다. 자리가 넉넉하고 줄도 없던 때에 들고 나는 회차는 다른 수집을 늦추지도 많이
-    겹치지도 않으므로 계산하지 않고 넘어간다. 만든 뒤에는 수집마다 뺀 답을 한 번 적어 둘 뿐이라 여러
-    스레드가 함께 물어도 된다.
+    계산한 답과 같다. 전체 자리만 선착순으로 기다리는 혼잡한 서버는 편집 중인 수집을 뺀 회차 목록
+    하나를 재사용한다. 나머지는 수집마다 뺀 답을 보관하며 자리가 넉넉하면 건너뛴다. 어느 쪽도
+    보관한 답을 고쳐 쓰지 않으므로 여러 스레드가 함께 물어도 된다.
     ``off``는 꺼져 있지만 나중에 물을 수 있는 수집이다. ``keys``를 주면 ``found``에 그 수집만 둔다.
     늦게 시작하는 날의 비율(``late``)은 늘 모든 수집의 것이다.
     """
@@ -447,6 +534,15 @@ class World:
             late.sort()
             self._played.append(_Played(lengths, cuts, late, began, ended, ran))
             tally.close(crowded, {(i, (fire - first) // 86400) for fire, i in late})
+        # 대기열이 긴 서버에서만 선착순 계산을 쓴다. 자리가 넉넉하면 _begin으로 건너뛴다.
+        self._fifo = (
+            total == limit <= len(table.jobs)
+            and all(
+                not item.slots and item.priority == table.jobs[0].priority for item in table.jobs
+            )
+            and any(played.late for played in self._played)
+        )
+        self._others: tuple[int, list[Fire]] | None = None
         self._late_days = tally.late_days
         self._ran = [
             len({(fire - first) // 86400 for fire in moments if first <= fire < last})
@@ -485,6 +581,9 @@ class World:
         moved: Counter[int] = Counter()
         # 원래 일정이 고정이어도 새로 켠 수집의 시간은 매번 다를 수 있다.
         trials = self.repeats if len(_seconds(job)) > 1 else len(self._played)
+        if self._fifo and table.jobs[mine].priority == job.priority and not job.slots:
+            found = self._fifo_change(job, mine, moments, trials, tally, stop)
+            return tally.forecast(job, mine, moments, trials), found
         for repeat, played, parts in self._again(job, mine, moments, stop, trials):
             crowded: set[tuple[int, int]] = set()
             gone: list[tuple[int, int]] = []
@@ -504,11 +603,74 @@ class World:
         found.pop(job.key, None)
         return tally.forecast(job, mine, moments, trials), found
 
+    def _fifo_change(
+        self, job: PlannedJob, mine: int, moments: Sequence[int], trials: int, tally: _Tally,
+        stop: Callable[[], bool] | None,
+    ) -> dict[Key, float]:
+        """기존 회차와 새 회차가 영향을 주는 동안만 선착순으로 계산한다."""
+        table = self._table
+        first, size = table.first, len(table.fires)
+        samples = _seconds(job)
+        merged = self._other_fires(mine).copy()
+        merged += [(when, -job.priority, mine, size + n) for n, when in enumerate(moments)]
+        merged.sort()
+        times = [fire[0] for fire in merged]
+        touched = sorted(set(table.mine[mine]).union(moments))
+        for repeat in range(trials):
+            if stop is not None and stop():
+                raise ForecastStopped
+            played = self._played[0 if len(self._played) == 1 else repeat]
+            lengths = played.lengths + _draw(job, samples, len(moments), repeat)
+            cuts, late = played.cuts, played.late
+            crowded: set[tuple[int, int]] = set()
+            days: set[tuple[int, int]] = set()
+            cursor, done = 0, -1
+            for when in touched:
+                if when < done:
+                    continue
+                cut = self._cut(cuts, when, mine)
+                since = cuts.times[cut] if cut >= 0 else -1
+                done, hits = _replay_fifo(
+                    merged, lengths, bisect_left(times, since), cuts, cut, when, mine, table, days,
+                )
+                for fire, others in hits.items():
+                    tally.hits[mine][fire] += 1
+                    tally.seen[mine].setdefault(fire, repeat)
+                    tally.peaks[mine][self.limit] += 1
+                    tally.met[mine].update(others)
+                    crowded.add((mine, (fire - first) // 86400))
+                # 바뀌지 않은 구간만 기존 지연을 쓰고 같은 날의 지연은 한 번만 센다.
+                days.update(
+                    (i, (fire - first) // 86400)
+                    for fire, i in late[cursor:bisect_left(late, (since,))]
+                )
+                cursor = bisect_left(late, (done,))
+            days.update((i, (fire - first) // 86400) for fire, i in late[cursor:])
+            tally.close(crowded, days)
+        return {
+            item.key: tally.late_days[i] / (ran * trials)
+            for i, (item, ran) in enumerate(zip(table.jobs, self._ran, strict=True))
+            if i != mine and ran
+        }
+
     def prepare(self, key: Key, *, stop: Callable[[], bool] | None = None) -> None:
-        """그 수집을 뺀 답을 미리 센다. 부르지 않으면 `change`가 처음에 센다."""
+        """수집을 뺀 목록이나 결과를 준비한다. 생략하면 `change`가 처음에 센다."""
         mine = {item.key: i for i, item in enumerate(self._table.jobs)}.get(key)
         if mine is not None:
-            self._without(mine, stop)
+            if not self._fifo:
+                self._without(mine, stop)
+            elif stop is not None and stop():
+                raise ForecastStopped
+            else:
+                self._other_fires(mine)
+
+    def _other_fires(self, mine: int) -> list[Fire]:
+        """수집 하나를 뺀 목록 한 벌만 보관한다. 다른 편집과 공유하므로 고쳐 쓰지 않는다."""
+        cached = self._others
+        if cached is None or cached[0] != mine:
+            cached = mine, [fire for fire in self._table.fires if fire[2] != mine]
+            self._others = cached
+        return cached[1]
 
     def _without(self, mine: int, stop: Callable[[], bool] | None) -> list[_Gone]:
         if mine in self._gone:
