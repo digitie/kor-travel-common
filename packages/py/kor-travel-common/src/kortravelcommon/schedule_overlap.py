@@ -430,8 +430,19 @@ class RunQueue:
                 index += 1
                 coming = fires[index][0] if index < count else _NEVER
                 if not active[i]:
-                    active[i] = again = True
-                    insort(waiting, (order, fire, i, number))
+                    active[i] = True
+                    # 같은 시각의 회차는 이미 우선순위 순이다. 앞에 줄이 없고 따로
+                    # 필요한 자리가 없으면 대기열을 만들었다가 곧바로 비울 필요가 없다.
+                    if not waiting and busy < total and not slots[i]:
+                        busy += 1
+                        finish = now + lengths[number]
+                        heappush(running, finish << BITS | i)
+                        found.append((fire, now, finish, i))
+                        if busy > top:
+                            top = busy
+                    else:
+                        again = True
+                        insort(waiting, (order, fire, i, number))
             if again and waiting and busy < total:
                 # 전체 자리가 차면 뒤의 줄은 그대로다. 앞에서 살펴본 부분만 바꾼다.
                 left = []
