@@ -43,6 +43,7 @@ __all__ = [
     "ScheduleApplier",
     "ScheduleReloadError",
     "differences",
+    "matches_setting",
     "most_together",
     "read_active_runs",
     "read_together",
@@ -144,6 +145,9 @@ async def read_schedules(
         for schedule in repository["schedules"]:
             name = schedule["name"]
             meta = {e["label"]: e.get("text") for e in schedule["metadataEntries"]}
+            keys = (DEFAULT_CRON_KEY, SOURCE_KEY, REVISION_KEY)
+            if any(sum(e["label"] == key for e in schedule["metadataEntries"]) > 1 for key in keys):
+                meta.pop(REVISION_KEY, None)
             revision = meta.get(REVISION_KEY) or ""
             location = repository["location"]["name"]
             cron = _readable(schedule["cronSchedule"])
@@ -159,7 +163,7 @@ async def read_schedules(
                 cron=cron or " ".join(schedule["cronSchedule"].split()),
                 timezone=schedule["executionTimezone"],
                 running=schedule["scheduleState"]["status"] == "RUNNING",
-                default_cron=meta.get(DEFAULT_CRON_KEY),
+                default_cron=_readable(meta.get(DEFAULT_CRON_KEY)),
                 source=meta.get(SOURCE_KEY),
                 revision=int(revision) if re.fullmatch(r"[0-9]{1,18}", revision) else None,
                 label=meta.get(LABEL_KEY),
@@ -560,24 +564,63 @@ def usual_seconds(
     )
 
 
+def matches_setting(
+    item: LoadedSchedule | None, setting: ScheduleSetting | None, default: str,
+) -> bool:
+    """이름과 위치로 하나만 찾은 정의가 저장한 주기와 같은지 확인한다."""
+    return (
+        item is not None and item.default_cron == default and "cron" not in item.unreadable
+        and (setting is None or setting.schedule == item.name)
+        and item.revision == (setting.revision if setting else 0)
+        and item.source == ("setting" if setting and setting.cron is not None else "default")
+        and item.cron == effective_cron(setting, default)
+    )
+
+
+def _comparison(
+    loaded: Sequence[LoadedSchedule], settings: Mapping[str, ScheduleSetting],
+    location: str, defaults: Mapping[str, str] | None,
+) -> tuple[dict[str, LoadedSchedule], list[str], list[str]]:
+    """확인된 정의, 다시 읽을 일정, 같은 번호를 다시 읽어도 고쳐지지 않을 일정을 나눈다."""
+    here: dict[str, LoadedSchedule | None] = {}
+    for item in loaded:
+        if item.location == location:
+            here[item.name] = None if item.name in here else item
+    confirmed: dict[str, LoadedSchedule] = {}
+    retry, invalid = [], []
+    names = set(settings) | {
+        name for name, row in here.items() if row is not None and row.default_cron is not None
+    }
+    if defaults is not None:
+        names.intersection_update(defaults)
+    for name in sorted(names):
+        item, setting = here.get(name), settings.get(name)
+        default = defaults[name] if defaults is not None else (
+            item.default_cron if item is not None else None
+        )
+        if item is None or not default or item.default_cron != default:
+            retry.append(name)
+        elif matches_setting(item, setting, default):
+            confirmed[name] = item
+        elif (
+            setting is not None and setting.cron is not None and item.source == "invalid"
+            and item.revision == setting.revision and item.cron == default
+        ):
+            invalid.append(name)
+        else:
+            retry.append(name)
+    return confirmed, retry, invalid
+
+
 def differences(
     loaded: Sequence[LoadedSchedule],
     settings: Mapping[str, ScheduleSetting],
     *,
     location: str,
+    defaults: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """저장한 값이 아직 실리지 않은 일정 이름. 잘못된 값이라 기본값을 쓴 일정은 넣지 않는다."""
-    found = []
-    for item in loaded:
-        if item.location != location or item.default_cron is None:
-            continue
-        setting = settings.get(item.name)
-        revision = 0 if setting is None else setting.revision
-        if item.source == "invalid" and item.revision == revision:
-            continue
-        if item.revision != revision or item.cron != effective_cron(setting, item.default_cron):
-            found.append(item.name)
-    return sorted(found)
+    """다시 읽을 일정. 잘못된 값의 기본값 대체는 재시도하지 않는다."""
+    return _comparison(loaded, settings, location, defaults)[1]
 
 
 class ScheduleApplier:
@@ -604,70 +647,88 @@ class ScheduleApplier:
         self._failures = 0
         self._next = 0.0
         self._alerted = False
+        self._defaults: dict[str, str] | None = None
 
-    async def ready(self) -> bool:
-        """코드 위치를 정상으로 읽은 상태인지. 저장하기 전에 본다."""
-        return any(s.location == self._location for s in await read_schedules(self._graphql))
+    def manage(self, defaults: Mapping[str, str]) -> None:
+        """현재 앱의 카탈로그에 없는 옛 DB 행은 다시 읽을 대상에서 뺀다."""
+        self._defaults = dict(defaults)
+
+    async def ready(self, schedule: str | None = None) -> bool:
+        """저장할 일정이 이 위치에 한 번만 등록되어 있고 메타데이터가 온전한지 본다."""
+        rows = [s for s in await read_schedules(self._graphql) if s.location == self._location]
+        if schedule is None:
+            return bool(rows)
+        found = [s for s in rows if s.name == schedule]
+        return (
+            len(found) == 1 and found[0].default_cron is not None
+            and (self._defaults is None or found[0].default_cron == self._defaults.get(schedule))
+            and found[0].source in ("default", "setting", "invalid")
+            and found[0].revision is not None and "cron" not in found[0].unreadable
+        )
 
     async def apply(self) -> list[str]:
-        """코드 위치를 다시 읽고, 아직 맞지 않는 일정을 돌려준다. 비어 있으면 모두 반영됐다."""
+        """다시 읽을 필요가 있을 때만 읽고, 확인되지 않은 일정을 돌려준다."""
         async with self._lock:
-            return await self._reload() if await self._compare() else []
+            retry, invalid = await self._compare()
+            return await self._reload() if retry else invalid
 
     async def reload(self) -> list[str]:
         """어긋남과 관계없이 다시 읽는다. 코드 위치가 오류 상태일 때도 쓴다."""
         async with self._lock:
             return await self._reload()
 
-    async def _reload(self) -> list[str]:
+    async def _reload(self, *, retry_only: bool = False) -> list[str]:
         data = graphql_data(await self._graphql(_RELOAD, {"name": self._location}))
         state = ((data.get("change") or {}).get("locationOrLoadError") or {}).get("__typename")
         if state != "RepositoryLocation":
             raise ScheduleReloadError
-        return await self._compare()
+        retry, invalid = await self._compare()
+        return retry if retry_only else sorted(retry + invalid)
 
-    async def _compare(self) -> list[str]:
+    async def _compare(self) -> tuple[list[str], list[str]]:
         loaded = await read_schedules(self._graphql)
         if not any(item.location == self._location for item in loaded):
             raise ScheduleReloadError
         settings = await self._read()
-        waiting = differences(loaded, settings, location=self._location)
-        for item in loaded:
-            setting = settings.get(item.name)
-            if (
-                item.location == self._location and item.name not in waiting
-                and setting is not None and not setting.applied and item.source != "invalid"
-            ):
-                await self._mark(item.name, setting.revision, item.cron)
-        return waiting
+        confirmed, retry, invalid = _comparison(loaded, settings, self._location, self._defaults)
+        for name, item in confirmed.items():
+            setting = settings.get(name)
+            if setting is not None and not setting.applied:
+                await self._mark(name, setting.revision, item.cron)
+        # 직접 반영과 재시도 모두 성공한 순간부터 다음 장애를 독립적으로 센다.
+        if not retry:
+            self._since, self._failures, self._next, self._alerted = None, 0, 0.0, False
+        return retry, invalid
 
     async def reconcile(self) -> None:
         """1분마다 부른다. 2분 넘게 어긋나 있으면 다시 읽고, 세 번 실패하면 한 번 알린다."""
-        now = self._clock()
-        try:
-            async with self._lock:
-                waiting = await self._compare()
-        except ScheduleReloadError:
-            waiting = [self._location]
-        if not waiting:
-            self._since, self._failures, self._next, self._alerted = None, 0, 0.0, False
-            return
-        if self._since is None:
-            self._since = now
-        if now - self._since < 120 or now < self._next:
-            return
-        try:
-            waiting = await self.reload()
-        except GraphQLShapeError:
-            raise
-        except Exception:  # noqa: BLE001 - 다음 차례에 다시 시도한다. 원문에는 내부 주소가 있을 수 있다.
-            pass
-        if waiting:
+        async with self._lock:
+            now = self._clock()
+            try:
+                waiting, _ = await self._compare()
+            except ScheduleReloadError:
+                waiting = [self._location]
+            if not waiting:
+                return
+            if self._since is None:
+                self._since = now
+            if now - self._since < 120 or now < self._next:
+                return
+            try:
+                waiting = await self._reload(retry_only=True)
+            except GraphQLShapeError:
+                raise
+            except Exception:  # noqa: BLE001 - 다음 차례에 재시도한다. 원문에는 내부 주소가 있을 수 있다.
+                pass
+            if not waiting:
+                return
             self._failures += 1
-            self._next = now + min(120 * 2**self._failures, 3600)
-            if self._failures >= 3 and not self._alerted and self._on_failure is not None:
-                self._alerted = True
-                await self._on_failure(self._location)
+            self._next = now + min(120 * 2**min(self._failures, 5), 3600)
+            if self._failures < 3 or self._alerted or self._on_failure is None:
+                return
+            self._alerted = True
+            notify = self._on_failure
+        await notify(self._location)
 
 
 class ScheduleReloadError(RuntimeError):

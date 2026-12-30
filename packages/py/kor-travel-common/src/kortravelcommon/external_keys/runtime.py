@@ -58,7 +58,8 @@ _UNAVAILABLE_RETRY_SECONDS: Final = 5
 MAX_STALE_SECONDS: Final = 60.0
 #: 읽기나 쓰기 한 번의 상한(초).
 IO_TIMEOUT_SECONDS: Final = 4.0
-#: DB가 멈춘 동안 메모리에 쌓는 사용량 행의 상한. 넘으면 경로를 나누지 않고 센다.
+#: 쓰는 중인 행을 포함한 경로별 사용량의 상한. 넘으면 키·날짜별로 합산한다.
+#: 합산 행은 활성 목록의 키당 이틀분까지 둔다. 목록 축소 전 미저장 행은 저장할 때까지 보존한다.
 MAX_PENDING_USAGE: Final = 5_000
 _OTHER: Final = "(기타)"
 _BATCH: Final = 500
@@ -151,6 +152,7 @@ class PublicApiKeys:
         self._now: _Snapshot | None = None
         self._meters: dict[Any, _Meter] = {}
         self._usage: dict[tuple[Any, date, str], list[int]] = {}
+        self._overflow: dict[tuple[Any, date, str], list[int]] = {}
         self._results: dict[str, int] = dict.fromkeys(("accepted", *REASONS), 0)
         self._reading = asyncio.Lock()
         self._writing = asyncio.Lock()
@@ -237,14 +239,11 @@ class PublicApiKeys:
 
     def _count(self, key: _Key, moment: float, operation: str) -> None:
         day, minute = _windows(moment)
+        row = self._usage_row(key.id, day, operation)
         meter = self._meters.get(key.id)
         if meter is None:
             meter = self._meters[key.id] = _Meter(day, minute)
         meter.roll(day, minute)
-        spot = (key.id, day, operation)
-        if spot not in self._usage and len(self._usage) >= MAX_PENDING_USAGE:
-            spot = (key.id, day, _OTHER)
-        row = self._usage.setdefault(spot, [0, 0])
         wait: float | None = None
         if key.per_day is not None and meter.day_seen + meter.day_sent + meter.day_new >= key.per_day:
             wait = _next_day(day) - moment
@@ -259,6 +258,25 @@ class PublicApiKeys:
         meter.day_new += 1
         meter.minute_new += 1
         meter.used_at = moment
+
+    def _usage_row(self, key_id: Any, day: date, operation: str) -> list[int]:
+        """경로별 행과 (기타) 행은 같은 키·날짜·경로를 중복 소유하지 않는다."""
+        spot = (key_id, day, operation)
+        if spot in self._usage:
+            return self._usage[spot]
+        if len(self._usage) < MAX_PENDING_USAGE and spot not in self._overflow:
+            self._usage[spot] = [0, 0]
+            return self._usage[spot]
+        other = (key_id, day, _OTHER)
+        if other in self._usage:
+            return self._usage[other]
+        if other not in self._overflow:
+            # 자정을 넘긴 쓰기도 보존한다. 장기 쓰기 장애나 키 교체로 자리까지 소진되면
+            # 새 행이 필요한 호출만 계량 전에 막는다. 기존 호출을 지우거나 다른 키에 더하지 않는다.
+            if self._now is None or len(self._overflow) >= 2 * len(self._now.by_digest):
+                raise ApiKeyRejected("unavailable", retry_after=_UNAVAILABLE_RETRY_SECONDS)
+            self._overflow[other] = [0, 0]
+        return self._overflow[other]
 
     # ── 뒤에서 도는 작업 ───────────────────────────────────────────────────
 
@@ -300,8 +318,7 @@ class PublicApiKeys:
             self._note("read", None)
             self._now = _Snapshot(keys, not keys, started)
             # 읽는 동안 우리가 쓴 것이 있으면 이 합계에 들어갔는지 알 수 없다. 다음 읽기를 쓴다.
-            if writes == self._writes and not self._writing.locked():
-                self._merge(counters)
+            self._merge(counters if writes == self._writes and not self._writing.locked() else ())
             return True
 
     async def _read(self, conn: AsyncConnection) -> tuple[dict[str, _Key], list[Any]]:
@@ -333,20 +350,34 @@ class PublicApiKeys:
         return found, list(used)
 
     def _merge(self, counters: Iterable[Any]) -> None:
-        day, minute = _windows(self._clock())
+        moment = self._clock()
+        day, minute = _windows(moment)
+        active = {key.id for key in self._now.by_digest.values()
+                  if key.caller is not None and key.expires_at > moment} if self._now else set()
         for row in counters:
+            if row.key_id not in active or (row.day != day and row.minute != minute):
+                continue
             meter = self._meters.get(row.key_id)
             if meter is None:
                 meter = self._meters[row.key_id] = _Meter(day, minute)
             meter.roll(day, minute)
             meter.day_seen = int(row.day_count) if row.day == day else 0
             meter.minute_seen = int(row.minute_count) if row.minute == minute else 0
+        # 사용량이 남은 키는 폐기·만료 뒤에도 쓰기가 끝날 때까지 계량을 유지한다.
+        pending = {key_id for bucket in (self._usage, self._overflow) for key_id, _, _ in bucket}
+        for key_id, meter in list(self._meters.items()):
+            if key_id in pending:
+                continue
+            if key_id not in active or (meter.day != day and meter.minute != minute):
+                del self._meters[key_id]
 
     async def flush(self) -> bool:
         """쌓인 호출 수를 쓴다. 실패하면 다음에 다시 쓴다."""
         async with self._writing:
             # 여기부터 await까지는 다른 요청이 끼어들지 않는다. 쓰는 동안 창이 바뀔 수 있어 값을 떠 둔다.
-            usage, self._usage = self._usage, {}
+            # 기록 중에도 행을 예약한다. 실패·취소 때 합치면서 상한을 넘지 않도록 성공한 수만 뺀다.
+            usage = {spot: counts.copy() for bucket in (self._usage, self._overflow)
+                     for spot, counts in bucket.items()}
             sent: list[tuple[_Meter, dict[str, Any]]] = []
             for key_id, meter in self._meters.items():
                 if meter.day_new or meter.minute_new:
@@ -371,11 +402,15 @@ class PublicApiKeys:
             finally:  # 취소돼도 센 것을 잃지 않는다
                 self._writes += 1
                 self._settle(sent, done=done)
-                if not done:
+                if done:
                     for spot, (requests, limited) in usage.items():
-                        row = self._usage.setdefault(spot, [0, 0])
-                        row[0] += requests
-                        row[1] += limited
+                        bucket = self._usage if spot in self._usage else self._overflow
+                        row = bucket[spot]
+                        row[0] -= requests
+                        row[1] -= limited
+                        if not any(row):
+                            del bucket[spot]
+                    self._merge(())
             return done
 
     @staticmethod
