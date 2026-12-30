@@ -84,7 +84,7 @@ export function lastUsedText(item: ExternalKey, now: number): string {
 
 /** 받는 방법. 사이트는 앞의 `https://`를 뺀다. 헤더로만 받는 앱에서는 예전 키도 헤더로만 통한다. */
 export function placeText(item: Pick<ExternalKey, "sites">, places: readonly ExternalKeyPlace[]): string {
-  if (item.sites === null) return places.includes("browser") ? "제한 없음 (예전 키)" : "헤더 (예전 키)";
+  if (item.sites === null) return "헤더 (예전 키)";
   if (!places.includes("browser")) return "헤더";
   return item.sites.length ? `브라우저 · ${item.sites.map((site) => site.replace(/^https:\/\//, "")).join(", ")}` : "헤더";
 }

@@ -229,6 +229,11 @@ function ListCard({ keys, loading = false, error, onRetry, children, action }: P
 
 /** 외부 키 화면. 목록에서 "사용량"을 누르면 그 키의 사용량으로 바뀐다. */
 export function ExternalKeysScreen(props: ExternalKeysScreenProps) {
+  // 권한을 잃으면 진행 중인 요청의 콜백도 이전 트리에 남긴다. 계정 교체 시 호출자는 세션별 key를 쓴다.
+  return <ExternalKeysSession key={props.canEdit === false ? "viewer" : "editor"} {...props} />;
+}
+
+function ExternalKeysSession(props: ExternalKeysScreenProps) {
   const { keys, canEdit = true, scopes = DEFAULT_SCOPES, places = DEFAULT_PLACES } = props;
   const now = useNow(props.now, keys);
   const [own, setOwn] = useState<string | null>(null);

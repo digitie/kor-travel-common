@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 // 키와 이름은 모두 지어낸 값이다.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   chartScale, expiryFromChoice, expiryText, keyState, lastUsedText, limitText, parseLimit, parseSites, placeText, usageByDay, usageByRoute,
@@ -51,7 +51,7 @@ it("시각과 상태를 한국 시각으로 센다", () => {
   expect(lastUsedText(key(), NOW)).toBe("12분 전");
   expect(lastUsedText(key({ last_used_at: "2026-10-02T01:00:00+09:00" }), NOW)).toBe("10월 2일");
   expect(lastUsedText(key({ last_used_at: null }), NOW)).toBe("기록 없음");
-  expect([key(), browser, legacy].map((item) => placeText(item, ["server", "browser"]))).toEqual(["헤더", "브라우저 · map.example", "제한 없음 (예전 키)"]);
+  expect([key(), browser, legacy].map((item) => placeText(item, ["server", "browser"]))).toEqual(["헤더", "브라우저 · map.example", "헤더 (예전 키)"]);
   expect([limitText(browser), limitText(legacy)]).toEqual(["1분 300회, 하루 20,000회", "한도 없음"]);
 });
 
@@ -95,6 +95,32 @@ it("목록에 상태와 오늘 사용량을 보이고, 끝난 키는 바꾸거�
 it("볼 수만 있으면 발급, 바꾸기, 폐기가 없다", () => {
   show({ canEdit: false });
   expect(screen.queryByRole("button", { name: /발급|바꾸기|폐기/ })).toBeNull();
+});
+
+it.each([true, false])("권한 회수 후 발급 원문이 다시 열리지 않는다 (지연 응답 %s)", async (pending) => {
+  let finish!: () => void;
+  if (pending) calls.onIssue.mockImplementationOnce(() => new Promise((resolve) => {
+    finish = () => resolve({ api_key: RAW, item: browser });
+  }));
+  const view = (canEdit: boolean) => <ExternalKeysScreen keys={[browser]} now={NOW} canEdit={canEdit} {...calls} />;
+  const { rerender } = render(view(true));
+  const issue = () => {
+    fireEvent.click(screen.getByRole("button", { name: "키 발급" }));
+    type("이름", "새 앱");
+    press("발급");
+  };
+  issue();
+  await waitFor(() => expect(calls.onIssue).toHaveBeenCalledTimes(1));
+  if (!pending) expect(await screen.findByText(RAW)).toBeTruthy();
+  rerender(view(false));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  rerender(view(true));
+  if (pending) await act(async () => { finish(); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText(RAW)).toBeNull();
+  issue();
+  expect(await screen.findByText(RAW)).toBeTruthy();
+  expect(calls.onIssue).toHaveBeenCalledTimes(2);
 });
 
 it("서버 키를 기본 한도로 발급하고 원문은 닫으면 사라진다", async () => {
@@ -185,7 +211,7 @@ it("서버 전용 화면은 응답에 사이트가 섞여도 사용처를 늘리
   await waitFor(() => expect(calls.onChange).toHaveBeenCalledWith("k2", { per_day: 30_000 }));
 });
 
-it.each([[["server"], "헤더 (예전 키)"], [undefined, "제한 없음 (예전 키)"]] as const)("받는 방법이 %s인 앱의 예전 키를 “%s”로 적는다", async (places, text) => {
+it.each([[["server"], "헤더 (예전 키)"], [undefined, "헤더 (예전 키)"]] as const)("받는 방법이 %s인 앱의 예전 키를 “%s”로 적는다", async (places, text) => {
   show({ keys: [legacy], places });
   expect(table().getByText(text, { exact: false })).toBeTruthy();
   fireEvent.click(table().getByRole("button", { name: /키 바꾸기$/ }));
