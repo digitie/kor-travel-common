@@ -43,3 +43,7 @@
 ## 2026-12-30 후속 근거
 
 [소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 Python 3.12 설치 시험과 3.14 소스 시험을 구분했다. 최소 지원 버전을 변경하지 않았다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+[Common #328](https://github.com/digitie/kor-travel-common/pull/328), Map #1731, Pinvi #971, Manager #758, Geo #734, Transport #477, Weather #428, Concierge #373, Forest #55가 병합됐고 해당 head의 CI가 모두 성공했다. 앱의 명시된 CI·Python 기반 이미지 기준은 3.14이며 조회된 필수 검사에 3.13 이하 이름은 없다. Concierge는 양쪽 1,518건으로 같았고 Manager는 기존 3.11 대비 시험 48건 추가를 설명했다. 나머지 앱별 전체 수량 차이와 실제 이미지 및 Ruff·mypy 유효 설정의 근거를 보완한다. Common 최소 지원 3.12는 유지한다.

@@ -70,3 +70,7 @@ python tools/ci_timing.py report --data <폴더>
 ## 2026-12-30 후속 근거
 
 [소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 시험 분할 전후 목록을 대조했다. 시간은 고정 커밋과 작업 범위를 구분해 비교한다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+앞 job 실패·취소·예상하지 않은 생략을 막는 gate 회귀 기준을 충족했다. 소비 앱 8곳 작업본에서 policy-check와 gate가 연결됐고 구성 검사도 통과했다. Pinvi는 aggregate-ci.yml을 쓴다. 12월 25~29일 UTC 첫 시도 성공 PR 258묶음의 중앙값은 10.2분, p90은 17.0분이다. 소비 앱 208묶음의 기존 집계는 유지한다. Common은 UTC 마감까지 5건을 보태 50건 16.2 / 21.1분으로 갱신한다. Map 14.6 / 17.2분, Transport 13.1 / 15.9분도 목표 미달이다. [#372의 Next 검증](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162910504773)은 1,212초였다. 공용 분할 도구 9개가 앱 PR에 포함되는지, Map을 포함한 전체 시험 집합이 동일한지, 단계 6 후 저장소별 시간이 목표에 드는지 확인한다. 유지자의 필수 검사 전환은 별도로 진행한다.

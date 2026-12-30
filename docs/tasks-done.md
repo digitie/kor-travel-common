@@ -6,6 +6,8 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-528](tasks/T-528-sensor-collections.md) | DONE | P2 | 감지기로 도는 수집을 수집 화면에 보이기 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-515](tasks/T-515-forest-consumer.md) | DONE | P2 | kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-535](tasks/T-535-next-ui.md) | DONE | P2 | UI 1.16 — 종료: 1.17.0 후보에 통합 (2026-12-30, PR #372) | 없음 |
 | [T-314](tasks/T-314-reconciliation-sensor-consumer-cursor.md) | DONE | P3 | 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 — 완료 (2026-12-30, PR #372) | 없음 |
 | [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | DONE | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 — 완료 (2026-12-30, PR #372) | 없음 |

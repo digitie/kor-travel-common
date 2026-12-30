@@ -132,3 +132,7 @@ python3 -B -X utf8 tools/validate_plan.py
   - [ ] `/readyz`를 더한다(M5).
   - [ ] 산출물의 직렬화를 규약에 맞춘다(M1).
   - [ ] CI에 공용 채택 검사를 붙인다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+T-012 원격 검증 대기는 해소됐다. #372 [Linux](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170884)·[Windows](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170899)와 로컬 지도·문서 검사를 확인했다. 첫 감사는 8앱 7축을 기록했다. 승인 핀은 그대로이고 consumer-smoke 실행은 0건이다. 로컬 1.18.0 후보의 tokens 검사는 통과했고 UI 두 역할은 repository 누락으로 거부됐다. 산출물 재검증, 역할과 SHA 승인, 변경 후 성공 URL과 지도 artifact가 남았다. 실패 시 원인을 기록하고 변경한 핀을 복원한다. Geo의 /v1/healthz 호출자 이전도 유지한다.

@@ -109,3 +109,7 @@ python3 -B -X utf8 tools/validate_plan.py
 - `versions.json` 갱신으로 소비자 report에 예외 미등록 `BELOW_FLOOR`가 생기면 PR을 merge하지 않는다. merge 후 발견되면 `git revert` 1회로 되돌린다.
 - npm/PyPI 게시를 이 task의 조사 결과로 재개하지 않는다. 새 사용자 지시와 별도 ADR이 필요하다.
 - Renovate 설치가 확인되지 않으면 dependabot 템플릿을 유지하고 preset 파일을 만들지 않는다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+[정책 검증 보완](https://github.com/digitie/kor-travel-common/pull/376)에서 Forest와 Transport의 여러 줄 checkout 경로를 확인했다. 정적 경로만 허용하며 다른 단계와 동적 입력은 거부한다. 검사기 단위 시험 129건이 통과했다. 앱 8개씩 두 묶음의 전체 보고 16회에서 하한 미달과 만료 예외가 없었다. 권장값 경고는 제외하지 않았다. Renovate 권한과 TypeScript 7 호환성은 기존 재평가 기준을 유지한다.

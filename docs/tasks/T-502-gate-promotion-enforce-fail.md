@@ -112,3 +112,7 @@ python3 -B -X utf8 tools/validate_plan.py
 ## 2026-12-30 색 선언 검사
 
 전체 검사에서는 CSS 사용자 지정 속성의 정의만 제외한다. 변경분 검사는 등록한 토큰 파일의 정의에만 이 예외를 적용한다. 같은 파일이나 줄에 있는 실제 화면의 색 사용은 계속 검사한다. Forest의 두 번 연속 통과는 소비 앱의 새 핀으로 따로 확인한다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+Forest 승격 기록의 마지막 칸을 [#62 후속 채택 성공, backend mode=warn](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402)으로 갱신한다. npm 2개는 기존 fail 모드다. 현행 잠금 파일 3개를 지정한 fail 검사는 종료 0이다. 첫 warn 근거만 확보했다. 현 단계 연속 두 실행의 무위반, Common 승격 PR, 승격 뒤 소비자 fail 성공을 별도로 남긴다. 대비·UX는 적용 범위와 신규 위반 증거를 따로 확인한다.

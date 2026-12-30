@@ -75,7 +75,11 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
   - **앱:** Geo, Transport, forest는 `ACTIVE_RUN_STATUSES`를, Concierge의 일부는 `ACTIVE_STATUSES`를 가져다 쓴다. PinVi, Weather, Map과 Concierge의 운영 조회에는 자체 목록이 있어 따로 고친다. Manager는 `dagster_diagnostics.py`의 사본과 자체 목록을 둘 다 쓰므로 새 사본을 받고 자체 목록도 고친다. Manager의 할 일은 [`docs/tasks.md`](https://github.com/digitie/kor-travel-docker-manager/blob/main/docs/tasks.md)의 `T-DAGSTER-SUSPENDED-20261223`이다([#778](https://github.com/digitie/kor-travel-docker-manager/pull/778)). Geo처럼 모르는 상태를 `NOT_STARTED`로 바꾸는 곳은 멈춘 실행을 "대기"로 보인다.
 - [ ] **cryptography 51 이음 기준 지우기:** 앱이 다음 버전 PR에서 고정을 main의 커밋으로 옮기면 지운다. `bridge/py-1.11-crypto-51`은 forest, `bridge/py-1.11-crypto-51-ui-1.7.4`는 Transport와 Geo, `bridge/crypto-51-py-1.10`은 PinVi를 본다. 해당 앱의 main과 열린 PR에 그 커밋이 남아 있지 않은 것을 확인한 뒤 브랜치와 태그를 함께 지운다. 먼저 지우면 앱의 CI가 기준을 내려받지 못한다. 커밋은 [작업 기록](../journal.md)에 있다.
 - 2026-12-30 [T-227](T-227-back-dismiss-detail-sheet.md)에서 아래 두 건의 반복 시험을 추가했다. 세 엔진에서 재현되지 않았으며 실제 브라우저 도구 막대와 복원 지연이 겹치는 상황은 남았다.
-- [ ] **쓰던 내용이 있는 창:** 확인 창이 뜬 직후(약 30~180ms) 뒤로 가기를 한 번 더 누르면 묻지 않고 나갈 수 있다. UI 1.8.0부터 있던 한계다. 되돌리기가 끝날 때까지 두 번째 이동도 되돌리거나 입력을 임시 저장하는 방법을 검토한다.
+- [x] **쓰던 내용이 있는 창.** [세 엔진 시험](T-227-back-dismiss-detail-sheet.md)에서 확인 창 직후 30·180ms 뒤에도 입력을 보존하고 다시 확인한다.
 - [ ] **창을 닫은 직후의 뒤로 가기:** 닫은 창의 방문 기록을 지우는 약 20ms 동안 뒤로 가기가 오면 한 단계 덜 돌아갈 수 있다. PinVi의 CI에서 한 번 보았고 아직 재현하지 않았다. 위 항목과 함께 확인한다. 브라우저 시험은 기록이 정리된 뒤 뒤로 가야 한다.
 - [x] **서버 중계의 경로 검증**. 2026-12-30 Map UUID, Geo 콜론 구분 ID, 한글과 공백을 대조했다. 경로를 한 번 풀고도 다시 해석할 수 있는 `%HH`가 남거나 유니코드가 깨진 요청은 기존의 거절 응답으로 통일했다. 수정 전 6개 실패, 수정 후 관리자 중계 시험 45개 통과.
 - [ ] **Tailwind 설정 파일:** PinVi, Geo, Concierge의 CSS가 아직 `@config`로 `tailwind.config`를 읽는다. `@theme`으로 옮기고 파일을 지운다([T-421](T-421-pinvi-admin-tokens.md), [T-441](T-441-geo-theme-unify-tokens.md), [T-453](T-453-concierge-theme-tokens.md)에서 옮김). 옮기기 전과 후의 화면이 같아야 한다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+닫기 직후의 기록 이동은 Chromium 자동 시험에서 통과했으나 Firefox·WebKit에서 빠른 이동을 합치는 동작이 남아 있다. 이전 브랜치와 태그는 앱의 main과 열린 PR 참조를 함께 대조하기 전까지 유지한다.
