@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -110,9 +111,17 @@ class ExternalReadPolicy:
             raise keys.reject("scope")
         if any(len(request.headers.getlist(name)) > 1 for name in ("origin", "referer")):
             raise keys.reject("site")
+        # 정규화 전에 원문을 확인한다. 경로는 Referer에만 올 수 있다.
+        origin = request.headers.get("origin")
+        site = request.headers.get("referer") if origin is None else origin
+        if origin is not None:
+            if origin != "null" and not re.fullmatch(r"https?://[^/?#\\,@\s]+", origin, re.I):
+                raise keys.reject("site")
+        elif site is not None and re.search(r"[\\\s#]", site):
+            raise keys.reject("site")
         caller = keys.authenticate(
             value, via=via, scope=PUBLIC_READ, operation=path,
-            site=request.headers.get("origin", request.headers.get("referer")),
+            site=site,
             require_query_sites=True,
         )
         note_caller(request, caller)

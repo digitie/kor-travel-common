@@ -367,6 +367,13 @@ async def test_external_read_policy(service, short, alias):
             assert method(url, headers={header: KEY}).status_code == 200
             assert method(url, params={"key": OTHER}, headers=[origin]).status_code == 200
         assert http.get(url, params={"key": OTHER}, headers={"referer": "https://map.example/x"}).status_code == 200
+        for field, bad in (
+            ("origin", "https://map.example/path"),
+            ("origin", "https://map.example?x=1"),
+            ("origin", "https://map.example\\other"),
+            ("referer", "https://map.example\\other"),
+        ):
+            assert http.get(url, params={"key": OTHER}, headers={field: bad}).status_code == 403
         assert http.get(url, headers={header: OTHER}).status_code == 403
         assert http.get(url).status_code == 401
         assert http.get(url, params={"key": OTHER}).status_code == 403
