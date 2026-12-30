@@ -1,6 +1,6 @@
-# T-218 Radix 공통 UI와 소비 앱 의존성 일치
+# T-218 Radix 공통 UI와 소비 앱 의존성 일치 — 완료 (2026-12-30, PR #384)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 공통·소비자 계약 시험·브라우저·독립2리뷰·PR CI·배포 검증
 - 선행: 없음
@@ -77,3 +77,11 @@ npm run lint, npm run build, npm run check, npm test, npm run doctor, npm run ch
 - [1.18.0 제작 기록](../evidence/releases/ops-console-ui-1.18.0-catalog.md)의 SHA-256과 소비자 커밋에서 읽은 UI 10개·tokens 10개·toast 8개가 모두 일치했다. 매니페스트의 npm 잠금 13개를 조사했고 앱 8곳에서 radix-ui 1.8.1을 확인했다. 이 수치는 기존 발행본에 한한다.
 - 대조한 커밋은 Concierge 0710976e73, Manager e133993b1d, Forest f4b2fa3208, Geo 65572af34e, Map 681e5b3ffa, PinVi 18eceb1f29, Transport 9ac8e25923, Weather 8c41e16945다.
 - WSL2 ext4에서 Node 26.15.1과 npm 12.2.3으로 도구 선택·정책 검사, 도구 회귀 118건, UI TypeScript 컴파일, 수정 소스 ESLint를 통과했다. React Doctor 484개 파일 진단 0건이다. 새 패치의 두 리뷰·CI와 소비자별 이미지·화면·API 수용은 미확인이라 진행 상태를 유지한다.
+
+## 2026-12-30 최종 대조
+
+[1.18.1 제작 기록](../evidence/releases/ops-console-ui-1.18.1-catalog.md)에 공용 UI·토큰·토스트의 바이트 대조 근거를 남겼다. 웹과 모바일에서 필요한 패키지만 고정했다. 앱 프로젝트의 11개 프런트엔드 경로를 대상으로 의존성·타입·린트·단위 시험을 대조했다. 지도와 뒤로 가기는 [T-226](T-226-map-basemap-outage-notice.md)과 [T-227](T-227-back-dismiss-detail-sheet.md)에서 각각 다룬다.
+
+11개 경로의 최종 화면 단위 시험은 6,821건 통과했다. Pinvi 웹 1,763건과 앱 546건을 포함한다. 설치 산출물의 브라우저 시험 및 각 서비스의 별도 E2E와 합산하지 않았다.
+
+[운영 반영](../evidence/releases/common-1181-adoption.md)에서 Manager와 일곱 앱의 CI·병합·설치·실제 관리 세션까지 확인했다. Transport는 19:03:07 KST에 게이트웨이까지 교체하고 일곱 앱 중 마지막으로 접속했다. 후속 변경과 실기기 표본은 이 기준선과 분리한다.

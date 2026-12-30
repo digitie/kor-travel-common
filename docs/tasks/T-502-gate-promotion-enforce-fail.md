@@ -1,6 +1,6 @@
-# T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook
+# T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook — 완료 (2026-12-30, PR #384)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: CI
 - 선행: T-403, T-103
@@ -117,3 +117,9 @@ python3 -B -X utf8 tools/validate_plan.py
 ## 2026-12-30 추가 확인 (PR #377)
 
 Forest의 Python 잠금 검사를 warn → fail로 올린다. [#62](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402)와 [#63](https://github.com/digitie/kor-travel-forest/actions/runs/52654867278/job/162948779231)는 서로 다른 트리이며 각 실행에서 차단 대상과 만료 예외가 0건이다. 병합본은 중복으로 세지 않았다. 관리자 npm, 공개 웹 npm, Python 잠금은 각각 강제 모드에서 종료 0이다. npm은 이미 fail이다. 승격 후 CI는 Forest에서 새 정책을 채택한 뒤 확인한다. [두 검토 원문과 조치](../reviews/adversarial/2026-12-30-forest-gate.md)를 남겼다.
+
+## 2026-12-30 최종 대조
+
+Forest의 backend 잠금 검사를 차단으로 높이기 전에 서로 다른 두 버전의 실행에서 만료 예외와 차단 대상이 모두 0건인 것을 확인했다. [#62](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402)와 [#63](https://github.com/digitie/kor-travel-forest/actions/runs/52654867278/job/162948779231)를 각각 한 번만 집계했다.
+
+승격 뒤 [Forest #65 정책 실행](https://github.com/digitie/kor-travel-forest/actions/runs/52695059708/job/163080783273)에서 backend 잠금이 `mode=fail`, 최종 판정은 `failing=0`이었다. 권장 버전과 다른 항목도 보고되므로 모든 항목이 권장 판정이라는 의미는 아니다. 이 PR의 검사 25개가 통과했고 병합본의 트리도 일치한다. [공용 검사 정책 #381](https://github.com/digitie/kor-travel-common/pull/381)과 [#383](https://github.com/digitie/kor-travel-common/pull/383)에서 신규 UX 위반과 처리 중 버튼의 초점 조건을 검증했다.

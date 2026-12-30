@@ -1,6 +1,6 @@
-# T-227 뒤로 가기로 창 닫기와 지도 상세 틀
+# T-227 뒤로 가기로 창 닫기와 지도 상세 틀 — 완료 (2026-12-30, PR #384)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 공용 패키지 시험·2인 적대 리뷰·브라우저 검증·PinVi 채택
 - 선행: 없음
@@ -104,3 +104,9 @@ Pinvi와 Weather에서 Chromium으로 각각 45건, 11건을 확인했다. 실�
 - [기록 시험](../../packages/ui/test/back-dismiss.test.tsx)은 앱 요청과 브라우저 직접 이동을 나누고 정리 이동을 지연해 순서를 검증한다. [Dialog 시험](../../packages/ui/test/dialog.test.tsx)은 첫 클릭과 다음 클릭을 각각 한 번만 전달하고 취소·Ctrl 클릭·앱 거절을 보존한다. 관련 Vitest 7파일 80건이 통과했다.
 - 수정 UI를 컴파일해 Next 16.5.3의 관련 경로를 캐시 없이 빌드했다. [세 엔진 시험](../../packages/ui/smoke/back-dismiss-browser.spec.ts)에서 각 21건씩 63건 통과했다. 루트가 있을 때 초점 복귀, 첫 배경 클릭, 닫은 뒤 0·10·20·30·100ms, 위 창을 닫은 뒤 0·10·20·60ms, 입력 보존 0·30·180ms를 확인했다. 루트가 없거나 늦게 연결된 경우에도 입력 보존 0ms를 확인했다. [화면이 있는 Chromium 도구 막대](../../packages/ui/smoke/back-button-browser.spec.ts) 8건도 통과했다.
 - PinVi 18eceb1f29 웹 레이아웃과 지도 상세가 BackDismissRoot·DetailSheet·useBackDismiss를 사용한다. 선제 초점 이동을 제거한 격리 사본에서 useStationTrail·useDetailSteps 8건을 1.18.0과 패치 후보로 각각 통과했다. 소비 앱 패치 병합·배포 및 Android 실기기, 이번 패치의 독립 리뷰·CI는 미확인이다. 7일 관측은 별도 후속이다.
+
+## 2026-12-30 최종 대조
+
+닫기를 거절한 직후의 재입력, 모달 정리와 새 페이지 이동의 경합, 첫 배경 클릭을 회귀 사례로 유지한다. Chromium·Firefox·WebKit에서 21건씩 통과했다. 실기기 제스처와 실제 음성 안내는 자동 시험으로 판정하지 않는다. Android 실기기 확인은 별도 후속으로 남긴다.
+
+공용 패치의 두 독립 검토와 CI 이후 PinVi #1006, 복귀 기준을 보정한 #1007이 병합됐다. n150에서 #1007의 웹·API·코드 서버가 정상 상태이며 실제 로그인에서 설정 조회와 로그아웃까지 확인했다. 닫기 동작의 근거는 위 세 엔진 시험이다. Android 실기기 손짓·음성 안내는 `NOT_RUN(사용자가 별도 후속으로 지정)`이다.
