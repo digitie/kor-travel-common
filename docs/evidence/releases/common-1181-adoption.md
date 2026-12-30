@@ -192,3 +192,36 @@ Map과 PinVi는 예약 수집 직전의 적재를 두 번 보류한 뒤 미적�
 - [T-527 실행 시간](../../tasks/T-527-overlap-forecast.md) 측정을 마쳤다. Odroid 격리 환경에서 초기 진입 뒤 7회 편집 중앙값은 1,681ms였다. 1회는 2,629ms로 2초를 넘었다. 실서비스 검증은 T-533에 남는다.
 - [외부 읽기 키 화면](https://github.com/digitie/kor-travel-common/pull/393)과 [인증 정책](https://github.com/digitie/kor-travel-common/pull/394)이 병합됐다. 여섯 서비스의 관리자 컴포넌트에 합성 자료를 넣어 390px와 1440px에서 비교했다. 표준 화면 200쌍과 예전 키 화면 20쌍에서 요소 배치와 문구가 같았다. 390px에서 폐기와 취소는 모두 140×44px다. 운영 배포와 기존 키 호환성은 별도 확인한다.
 - Manager #799 적용 후 두 호스트의 예약 상태를 복원했다. Odroid는 실행이 없는 구간에서도 발행 단계가 다른 표본을 제외했다. 동일 조건 세 쌍의 비교는 아직 끝나지 않았다.
+
+## 12월 31일 공통 릴리스와 순차 전환
+
+[제작본 #395](https://github.com/digitie/kor-travel-common/pull/395)의 소스는 `f7859f38624430f0a101bb69ff90ea9930060ec4`다. [카탈로그 #396](https://github.com/digitie/kor-travel-common/pull/396)에서 정책과 CI를 `14c984dd1f7e0ad8c0b789a1d14fa7ef874840d8`에 고정했다.
+
+- 로컬에서 Python 4,725건과 UI 2,001건이 통과했다. 도구 시험은 851건 중 848건이 통과하고 3건이 건너뛰어졌다.
+- 8개 채택 PR을 병합했고 해당 병합본에 대한 main 실행 36개가 성공했다. 배포는 각 호스트에서 실제로 확인한 단계만 기록한다.
+- [Transport CI](https://github.com/digitie/kor-travel-transport/actions/runs/52843957035)의 EV 가로 화면 직접 진입 시험에서 최초 HTML 요청이 500을 반환했다. 같은 시각의 격리 서버에 ECONNRESET이 기록됐다. 원래 커밋으로 실패한 묶음을 재실행해 통과했다. 대기 시간이나 클릭 조건은 변경하지 않았다. 연결이 끊긴 원인은 확정하지 않았다.
+
+| 앱 | 채택 PR | 병합본 |
+|---|---|---|
+| docker-manager | [#802](https://github.com/digitie/kor-travel-docker-manager/pull/802) | `e30541db65` |
+| concierge | [#385](https://github.com/digitie/kor-travel-concierge/pull/385) | `140dd405fd` |
+| map | [#1751](https://github.com/digitie/kor-travel-map/pull/1751) | `dc10bd2ae3` |
+| pinvi | [#1015](https://github.com/digitie/pinvi/pull/1015) | `987277a76a` |
+| geo | [#750](https://github.com/digitie/kor-travel-geo/pull/750) | `0a47c21ce1` |
+| forest | [#68](https://github.com/digitie/kor-travel-forest/pull/68) | `8c44888cc1` |
+| transport | [#497](https://github.com/digitie/kor-travel-transport/pull/497) | `f29e44f102` |
+| weather | [#444](https://github.com/digitie/kor-travel-weather/pull/444) | `948585de12` |
+
+### 운영 검증
+
+시각은 모두 2026년 12월 31일 한국 시간이다.
+
+- Manager는 n150에서 06시 29분, Odroid에서 06시 42분에 백엔드와 관리 화면을 검증했다. 두 호스트의 설치 소스와 기존 환경을 대조하고 상태, 첫 화면, 설정 화면에서 HTTP 200을 확인했다. 공용 Dagster 이미지는 유지했다.
+- Concierge는 06시 53분에 컨테이너 4개의 상태와 새 리비전을 확인했다. API·MCP·로그인 화면은 200, 익명과 잘못된 인증은 401, 권한 밖 관리자 키 요청은 403이었다. DB 0043, 기존 일정 및 센서 상태는 유지했다.
+- Geo v2가 URL에 노출되는 키를 거절한다. [PinVi #1016](https://github.com/digitie/pinvi/pull/1016)에서 POST 요청의 전용 키를 헤더로 옮겼다. Map의 공개·관리자 명세에 각각 26개 GET 경로의 인증 변경이 있어 페어 전환 전에 PinVi의 명세 사본과 검증 지문도 맞춰야 한다.
+
+### 패키지 확인과 후속 검증
+
+- [Python 1.19.3](https://github.com/digitie/kor-travel-common/releases/tag/py-v1.19.3), [UI 1.18.2](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.18.2), [토스트 1.18.2](https://github.com/digitie/kor-travel-common/releases/tag/toast-v1.18.2), [토큰 1.18.2](https://github.com/digitie/kor-travel-common/releases/tag/tokens-v1.18.2)의 태그와 공개 파일을 발행 후 재검증했다.
+- [PinVi #1018](https://github.com/digitie/pinvi/pull/1018)에서 Map과 PinVi의 명세 네 묶음이 일치했다. Manager의 로컬 사전 검사에서 이전 페어와 새 후보가 모두 통과했다. 이 결과는 운영 교체 전 점검이다.
+- T-319에서 n150은 동일 부하 세 쌍을 확인했다. Odroid는 06시 51분부터 4분간 측정했다. 비중첩 60초 4건, 5초씩 옮긴 60초 39건, 30초 41건에서 교체 전의 실행 구성이 일치하는 구간이 없었다. 구간끼리 겹치므로 합산하지 않는다. 비교 가능한 표본은 여전히 0쌍이다.
