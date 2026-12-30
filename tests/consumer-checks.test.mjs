@@ -231,3 +231,106 @@ test("동명 태그나 다른 컴포넌트의 속성만으로 공용 셸 검사�
   assert.equal(result.status, 1, result.stderr);
   for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + "에서"), result.stderr);
 });
+
+const railModules = {
+  "barrel.ts": 'export { AdminShell as LocalShell } from "@kor-travel/ui/admin-shell";',
+  "all.ts": 'export * from "@kor-travel/ui";',
+  "nested.ts": 'export { LocalShell as default } from "./barrel";',
+  "other.ts": 'export { AdminShell as LocalShell } from "other";',
+};
+
+const railAliases = [
+  ['import * as UI from "@kor-travel/ui"; const { AdminShell: M } = UI;', "M"],
+  ['import * as UI from "@kor-travel/ui/admin-shell"; const { AdminShell } = UI;', "AdminShell"],
+  ['import * as UI from "@kor-travel/ui"; const NS = UI;', "NS.AdminShell"],
+  ['import * as UI from "@kor-travel/ui"; const M = UI["AdminShell"];', "M"],
+  ['import { LocalShell as M } from "./barrel";', "M"],
+  ['import M from "./nested";', "M"],
+  ['import * as UI from "@kor-travel/ui"; const { UI: { AdminShell: M } } = { UI };', "M"],
+  ['import * as UI from "@kor-travel/ui"; const M = UI.AdminShell!;', "M"],
+  ['import * as NS from "./barrel";', "NS.LocalShell"],
+  ['import { AdminShell as M } from "./all";', "M"],
+  ['import * as UI from "@kor-travel/ui"; const components = { Main: UI.AdminShell };', "components.Main"],
+  ['import { LocalShell } from "./barrel"; const components = { LocalShell }; const { LocalShell: M } = components;', "M"],
+];
+
+test("공용 셸의 구조 분해·객체 필드·재내보내기를 단독으로도 인식한다", t => {
+  const samples = Object.fromEntries(railAliases.map(([setup, tag], i) =>
+    [`alias-${i}.tsx`, `${setup}\nconst view = <${tag} railService="geo" />;`]));
+  samples["unrelated.tsx"] = `${shellImport}
+    import { LocalShell } from "./other";
+    import * as Other from "other";
+    const { AdminShell: Fake } = Other;
+    const view = <><Shell railService="geo" /><Fake /><LocalShell railService="map" /></>;`;
+  const result = checkRail(t, samples, railModules);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("같은 파일의 정상 셸이 다른 분기의 서비스·색조·누락 오류를 가리지 않는다", t => {
+  const samples = {};
+  for (const [i, [setup, tag]] of railAliases.entries()) {
+    const invalid = ['railService="map"', 'railService="geo" railTone="surface"', ""];
+    for (const [j, props] of invalid.entries()) {
+      samples[`mixed-${i}-${j}.tsx`] = `${shellImport}\n${setup}
+        const view = mobile ? <${tag} ${props} /> : <Shell railService="geo" />;`;
+    }
+  }
+  const result = checkRail(t, samples, railModules);
+  assert.equal(result.status, 1, result.stderr);
+  const missing = Object.keys(samples).filter(name => !result.stderr.includes(name + ":3 "));
+  assert.deepEqual(missing, []);
+});
+
+test("같은 하위 객체를 가리키는 모든 참조에서 쓰기와 외부 전달을 차단한다", t => {
+  const sample = mutation => `${shellImport}
+    const root: { profile: { railService: "geo" | "map" } } = { profile: { railService: "geo" } };
+    const shown = root.profile;
+    const edited = root.profile;
+    ${mutation}
+    const view = <Shell railService={shown.railService} />;`;
+  const valid = checkRail(t, { "read.tsx": sample("const comparison = edited.railService;") });
+  assert.equal(valid.status, 0, valid.stderr);
+  const mutations = [
+    'edited.railService = "map";',
+    'Object.assign(edited, { railService: "map" });',
+    'mutate(edited);',
+    'const alias = edited; alias.railService = "map";',
+    'const alias = root.profile as any; alias.railService = "map";',
+    'root.profile.railService = "map";',
+  ];
+  const samples = Object.fromEntries(mutations.map((code, i) => [`write-${i}.tsx`, sample(code)]));
+  const result = checkRail(t, samples);
+  assert.equal(result.status, 1, result.stderr);
+  for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + ":6 "), name);
+});
+
+test("동적으로 선택하거나 감싼 셸 후보는 다른 정상 셸과 섞여도 별도로 진단한다", t => {
+  const setups = [
+    'const M = enabled ? Shell : Other;',
+    'let M = Shell;',
+    'import * as UI from "@kor-travel/ui"; let { AdminShell: M } = UI;',
+    'const { M = Shell } = settings;',
+    'const M = wrap(Shell);',
+    'import * as UI from "@kor-travel/ui"; const M = UI[key];',
+    'const registry = {Main: Shell}; const M = registry[key];',
+    'const registry = {Main: Shell, ...overrides}; const M = registry.Main;',
+    'const registry = {...{Main: Shell}}; const M = registry.Main;',
+  ];
+  const samples = Object.fromEntries(setups.map((setup, i) => [`choice-${i}.tsx`,
+    `${shellImport}\n${setup}\nconst view = <><Shell railService="geo" /><M railService="geo" /></>;`]));
+  const result = checkRail(t, samples);
+  assert.equal(result.status, 1, result.stderr);
+  for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + ":3 동적으로"), result.stderr);
+});
+
+test("타입 전용 재내보내기나 타입 단언만으로 셸의 출처를 인정하지 않는다", t => {
+  const samples = {
+    "typed.tsx": 'import { M } from "./type-only"; <M railService="geo" />',
+    "assertion.tsx": `${shellImport} const M = Other as typeof Shell; <M railService="geo" />`,
+  };
+  const result = checkRail(t, samples, {
+    "type-only.ts": 'export type { AdminShell as M } from "@kor-travel/ui";',
+  });
+  assert.equal(result.status, 1, result.stderr);
+  for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + "에서"), result.stderr);
+});

@@ -29,10 +29,18 @@ function shellProgram(file) {
   }
   options = { ...options, noEmit: true, noLib: true, types: [], jsx: ts.JsxEmit.Preserve };
   const host = ts.createCompilerHost(options, true);
+  // 설치된 패키지 없이도 export *와 이름 변경을 TS가 같은 출처로 연결하도록
+  // 두 공개 모듈의 셸 심벌만 메모리에 제공한다. 타입으로 속성값을 추론하지 않는다.
+  const marker = ts.createSourceFile(file + "/rail.d.ts", [
+    'declare module "@kor-travel/ui" { export const AdminShell: unique symbol; }',
+    'declare module "@kor-travel/ui/admin-shell" { export const AdminShell: unique symbol; }',
+  ].join("\n"), ts.ScriptTarget.Latest, true);
   const read = host.getSourceFile;
-  host.getSourceFile = (name, ...args) =>
-    name.includes("/node_modules/") || name.endsWith(".d.ts") ? undefined : read(name, ...args);
-  return ts.createProgram([file], options, host);
+  host.getSourceFile = (name, ...args) => {
+    if (name === marker.fileName) return marker;
+    if (!name.includes("/node_modules/") && !name.endsWith(".d.ts")) return read(name, ...args);
+  };
+  return { program: ts.createProgram([file, marker.fileName], options, host), marker };
 }
 
 function constant(decl) {
@@ -44,50 +52,155 @@ function constant(decl) {
 
 function unwrap(expr) {
   while (expr && (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr)
-    || ts.isSatisfiesExpression(expr) || ts.isTypeAssertionExpression(expr))) expr = expr.expression;
+    || ts.isSatisfiesExpression(expr) || ts.isTypeAssertionExpression(expr)
+    || ts.isNonNullExpression(expr))) expr = expr.expression;
   return expr;
 }
 
-// 별칭과 지역 변수 가림을 구분한다. import 없는 기존 단독 AdminShell 예제도 지원한다.
-function isShell(tag, checker, seen = new Set()) {
-  if (!tag || seen.has(tag)) return false;
-  seen.add(tag);
-  const qualified = ts.isPropertyAccessExpression(tag) && tag.name.text === "AdminShell";
-  const name = qualified ? tag.expression : tag;
-  if (!ts.isIdentifier(name)) return false;
-  const symbol = checker.getSymbolAtLocation(name);
-  if (!symbol) return !qualified && name.text === "AdminShell";
-  const decl = symbol.declarations?.[0];
-  if (!qualified && constant(decl)) return isShell(unwrap(decl.initializer), checker, seen);
-  if (!decl || ts.isTypeOnlyImportOrExportDeclaration(decl)) return false;
-  if (qualified ? !ts.isNamespaceImport(decl)
-    : !ts.isImportSpecifier(decl) || (decl.propertyName ?? decl.name).text !== "AdminShell") return false;
-  const path = ts.findAncestor(decl, ts.isImportDeclaration).moduleSpecifier.text;
-  return path === "@kor-travel/ui" || path === "@kor-travel/ui/admin-shell";
+// 타입 전용 경로, 순환 별칭, 중복 선언은 실행 시 값의 근거가 될 수 없다.
+function runtimeSymbol(checker, symbol) {
+  const aliases = new Set();
+  while (symbol && (symbol.flags & ts.SymbolFlags.Alias)) {
+    if (aliases.has(symbol) || symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration)) return;
+    aliases.add(symbol);
+    symbol = checker.getImmediateAliasedSymbol(symbol);
+  }
+  return symbol?.declarations?.length === 1 ? symbol : undefined;
+}
+
+function binding(checker, id) {
+  const symbol = ts.isShorthandPropertyAssignment(id.parent)
+    ? checker.getShorthandAssignmentValueSymbol(id.parent)
+    : checker.getSymbolAtLocation(id);
+  return runtimeSymbol(checker, symbol);
+}
+
+function propertyName(name) {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
+  if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression)) return name.expression.text;
+}
+
+// 태그에서 모듈까지 거꾸로 따라간다. 타입 단언이나 동명의 다른 컴포넌트는
+// 셸의 근거가 아니다. 분기 등으로 셸일 가능성만 확인되면 별도로 거부한다.
+function shellOrigin(tag, checker, marker) {
+  const active = new Set();
+  function member(object, key) {
+    if (!object || isCandidate(object) || active.has(object)) return;
+    active.add(object);
+    try {
+      // 계산한 키는 가능한 셸을 놓치지 않되 특정 필드로 확정하지 않는다.
+      if (object.declarations) {
+        for (const item of checker.getExportsOfModule(object)) {
+          if (key !== undefined && item.name !== key) continue;
+          const value = origin(runtimeSymbol(checker, item));
+          if (key !== undefined) return value;
+          if (isCandidate(value)) return "uncertain";
+        }
+        return;
+      }
+      let result;
+      let ambiguous = key === undefined;
+      for (const prop of object.properties) {
+        if (ts.isSpreadAssignment(prop)) {
+          if (isCandidate(member(trace(prop.expression), key))) return "uncertain";
+          ambiguous = true;
+          continue;
+        }
+        const name = propertyName(prop.name);
+        if (key !== undefined && name !== undefined && name !== key) continue;
+        if (name === undefined || result) ambiguous = true;
+        const value = ts.isShorthandPropertyAssignment(prop) ? trace(prop.name) : trace(prop.initializer);
+        if (isCandidate(value) && ambiguous) return "uncertain";
+        if (!isCandidate(result)) result = value;
+      }
+      return ambiguous && isCandidate(result) ? "uncertain" : result;
+    } finally {
+      active.delete(object);
+    }
+  }
+  function destructured(decl) {
+    if (!ts.isObjectBindingPattern(decl.parent)) return;
+    const owner = decl.parent.parent;
+    const object = ts.isBindingElement(owner) ? destructured(owner)
+      : ts.isVariableDeclaration(owner) ? trace(owner.initializer) : undefined;
+    const value = member(object, propertyName(decl.propertyName ?? decl.name));
+    if (isCandidate(trace(decl.initializer))) return "uncertain";
+    return value;
+  }
+  function origin(symbol) {
+    if (!symbol) return;
+    if (symbol.flags & ts.SymbolFlags.Module) return symbol;
+    const decl = symbol.declarations[0];
+    if (decl.getSourceFile() === marker) return "shell";
+    if (ts.isVariableDeclaration(decl)) {
+      const value = trace(decl.initializer);
+      return !constant(decl) && value === "shell" ? "uncertain" : value;
+    }
+    if (ts.isBindingElement(decl)) {
+      const value = destructured(decl);
+      const list = ts.findAncestor(decl, ts.isVariableDeclarationList);
+      return isCandidate(value) && !(list?.flags & ts.NodeFlags.Const) ? "uncertain" : value;
+    }
+    if (ts.isExportAssignment(decl)) return trace(decl.expression);
+  }
+  function trace(node) {
+    const expr = unwrap(node);
+    if (!expr || active.has(expr)) return;
+    active.add(expr);
+    try {
+      if (ts.isIdentifier(expr)) {
+        if (expr.text === "AdminShell" && !checker.getSymbolAtLocation(expr)) return "shell";
+        return origin(binding(checker, expr));
+      }
+      if (ts.isObjectLiteralExpression(expr)) return expr;
+      if (ts.isPropertyAccessExpression(expr)) return member(trace(expr.expression), expr.name.text);
+      if (ts.isElementAccessExpression(expr)) {
+        const arg = unwrap(expr.argumentExpression);
+        return member(trace(expr.expression), ts.isStringLiteralLike(arg) ? arg.text : undefined);
+      }
+      if (ts.isConditionalExpression(expr)
+          && [expr.whenTrue, expr.whenFalse].some(branch => isCandidate(trace(branch)))) return "uncertain";
+      if (ts.isCallExpression(expr) && expr.arguments.some(arg => isCandidate(trace(arg)))) return "uncertain";
+    } finally {
+      active.delete(expr);
+    }
+  }
+  function isCandidate(value) {
+    return value === "shell" || value === "uncertain";
+  }
+  const value = trace(tag);
+  if (isCandidate(value)) return value;
+}
+
+function field(object, key) {
+  let found;
+  for (const prop of object.properties) {
+    if (!ts.isPropertyAssignment(prop)) return;
+    const name = propertyName(prop.name);
+    if (name === undefined) return;
+    if (name !== key) continue;
+    if (found) return;
+    found = prop.initializer;
+  }
+  return found;
 }
 
 function railValueReader(program, checker) {
-  function binding(id) {
-    let symbol = ts.isShorthandPropertyAssignment(id.parent)
-      ? checker.getShorthandAssignmentValueSymbol(id.parent)
-      : checker.getSymbolAtLocation(id);
-    const aliases = new Set();
-    while (symbol && (symbol.flags & ts.SymbolFlags.Alias)) {
-      if (aliases.has(symbol) || symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration)) return;
-      aliases.add(symbol);
-      symbol = checker.getImmediateAliasedSymbol(symbol);
-    }
-    return symbol?.declarations?.length === 1 ? symbol.declarations[0] : undefined;
-  }
-
   // as const는 런타임 동결이 아니다. 객체를 넘기거나 수정하면 초기값을 신뢰할 수 없다.
-  function onlyFieldReads(decl) {
+  function onlyFieldReads(decl, object, checked = new Set()) {
+    if (checked.has(decl)) return false;
+    checked.add(decl);
     function unsafe(node) {
       if (ts.isIdentifier(node) && node !== decl.name && !ts.isImportSpecifier(node.parent)
-          && binding(node) === decl) {
+          && binding(checker, node)?.declarations[0] === decl) {
         const access = node.parent;
         if (!ts.isPropertyAccessExpression(access) || access.expression !== node) return true;
         const use = access.parent;
+        const child = unwrap(field(object, access.name.text));
+        // 하위 객체를 공유하는 다른 변수도 검사해야 한쪽을 통한 쓰기를 놓치지 않는다.
+        if (child && ts.isObjectLiteralExpression(child)) {
+          return !constant(use) || use.initializer !== access || !onlyFieldReads(use, child, checked);
+        }
         return !(ts.isJsxExpression(use) || (ts.isVariableDeclaration(use) && use.initializer === access));
       }
       return ts.forEachChild(node, unsafe);
@@ -102,27 +215,19 @@ function railValueReader(program, checker) {
     seen.add(expr);
     if (ts.isStringLiteralLike(expr)) return expr.text;
     if (ts.isIdentifier(expr)) {
-      const decl = binding(expr);
+      const decl = binding(checker, expr)?.declarations[0];
       if (!constant(decl)) return;
       if (expr.getSourceFile() === decl.getSourceFile() && expr.pos < decl.end
           && ts.findAncestor(expr, ts.isFunctionLike) === ts.findAncestor(decl, ts.isFunctionLike)) return;
       const value = read(decl.initializer, seen);
-      if (value && typeof value !== "string" && !onlyFieldReads(decl)) return;
+      if (value && typeof value !== "string" && !onlyFieldReads(decl, value)) return;
       return value;
     }
     if (ts.isObjectLiteralExpression(expr)) return expr;
     if (ts.isPropertyAccessExpression(expr)) {
       const object = read(expr.expression, seen);
       if (!object || typeof object === "string") return;
-      let field;
-      for (const prop of object.properties) {
-        if (!ts.isPropertyAssignment(prop)
-            || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) return;
-        if (prop.name.text !== expr.name.text) continue;
-        if (field) return;
-        field = prop.initializer;
-      }
-      return read(field, seen);
+      return read(field(object, expr.name.text), seen);
     }
   }
   return read;
@@ -130,7 +235,7 @@ function railValueReader(program, checker) {
 
 for (const file of files) {
   const path = resolve(file);
-  const program = shellProgram(path);
+  const { program, marker } = shellProgram(path) ?? {};
   const source = program?.getSourceFile(path);
   if (!source || source.parseDiagnostics.length) {
     console.error(`${file}에서 관리자 셸을 확인하지 못했습니다`);
@@ -141,7 +246,13 @@ for (const file of files) {
   const read = railValueReader(program, checker);
   let count = 0;
   function visit(node) {
-    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && isShell(node.tagName, checker)) {
+    const origin = (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+      && shellOrigin(node.tagName, checker, marker);
+    if (origin === "uncertain") {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      console.error(`${file}:${line + 1} 동적으로 선택한 관리자 셸을 확인할 수 없습니다`);
+      process.exitCode = 1;
+    } else if (origin === "shell") {
       count++;
       const props = new Map();
       let ambiguous = false;
