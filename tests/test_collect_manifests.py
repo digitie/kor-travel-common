@@ -30,6 +30,7 @@ class CollectManifestsTests(unittest.TestCase):
     def test_idempotence_and_bytes_outside_markers(self):
         self.assertEqual(self.call("--write"), 0)
         one = self.out.read_bytes(), self.gates.read_bytes()
+        self.assertIn(b"(standards/frontend-libraries.md)", one[0])
         self.assertNotIn(b"\r", one[0])
         self.assertTrue(one[1].startswith(f"머리\r\n{cm.START}".encode()))
         self.assertTrue(one[1].endswith(f"{cm.END}\r\n꼬리".encode()))
