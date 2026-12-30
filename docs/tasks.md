@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 190개의 상세 작업이 있다. 완료하거나 종료한 146개는 [완료 원장](tasks-done.md)에 있고 열린 44개는 아래 표에 있다.
+총 190개의 상세 작업이 있다. 완료하거나 종료한 155개는 [완료 원장](tasks-done.md)에 있고 열린 35개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -18,7 +18,6 @@
 | [T-530](tasks/T-530-admin-login-rail-tone.md) | IN_PROGRESS | P2 | 관리자 로그인의 색을 메뉴 색과 맞추기 | T-511 |
 | [T-532](tasks/T-532-ui-1-13-py-1-15.md) | IN_PROGRESS | P2 | UI 1.13과 Python 1.15 | 없음 |
 | [T-533](tasks/T-533-next-ui-py.md) | IN_PROGRESS | P2 | UI 1.14와 Python 1.16 | 없음 |
-| [T-535](tasks/T-535-next-ui.md) | IN_PROGRESS | P2 | UI 1.16 | 없음 |
 | [T-536](tasks/T-536-shared-contracts.md) | IN_PROGRESS | P1 | 공개 장소 정보와 화면·운영 도구 공용화 | 없음 |
 
 ## 앱 채택과 운영 확인이 남은 것
@@ -33,7 +32,6 @@
 | [T-227](tasks/T-227-back-dismiss-detail-sheet.md) | IN_PROGRESS | P1 | 뒤로 가기로 창 닫기와 지도 상세 틀 | 없음 |
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
 | [T-506](tasks/T-506-quarterly-drift-audit.md) | IN_PROGRESS | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
-| [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | IN_PROGRESS | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 | 없음 |
 | [T-510](tasks/T-510-container-base-image-uniformity.md) | IN_PROGRESS | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 | 없음 |
 | [T-511](tasks/T-511-admin-rail-tone-identity-contrast.md) | IN_PROGRESS | P3 | 관리 메뉴의 서비스별 색과 대비 | 없음 |
 | [T-512](tasks/T-512-admin-settings-unification.md) | IN_PROGRESS | P2 | 관리자 설정·점검·파일 관리와 공통 메뉴 | 없음 |
@@ -56,7 +54,6 @@
 |---|---|---|---|---|
 | [T-025](tasks/T-025-decouple-embedded-policy.md) | IN_PROGRESS | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 | T-023, T-024 |
 | [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | IN_PROGRESS | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
-| [T-314](tasks/T-314-reconciliation-sensor-consumer-cursor.md) | IN_PROGRESS | P3 | 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 | 없음 |
 | [T-418](tasks/T-418-map-ui-reexport-shims.md) | IN_PROGRESS | P3 | map: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
 | [T-437](tasks/T-437-transport-ui-reexport-shims.md) | IN_PROGRESS | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
 | [T-468](tasks/T-468-weather-ui-reexport-shims.md) | IN_PROGRESS | P3 | weather-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |

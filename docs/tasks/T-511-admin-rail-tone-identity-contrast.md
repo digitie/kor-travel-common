@@ -74,3 +74,7 @@ AC-7은 "rail은 어두운 면"을 MUST로 둔다. PinVi 흰 rail은 소유자 �
 - [ ] AC-7 문구 갱신·예외 표(PinVi 첫 행)
 - [ ] lint 검사와 7개 앱 감사 결과
 - [ ] 두 리뷰어 리뷰(코드 PR)
+
+## 2026-12-30 후속 근거
+
+[소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 여덟 앱의 메뉴와 서랍을 비교했다. Geo·Pinvi의 위험 색 연결과 공용 본문 버튼의 대비를 고쳤다. AC-7의 Forest와 Pinvi 채택 기록을 갱신했다. 수정된 앱의 최종 CI와 운영 확인은 별도다.

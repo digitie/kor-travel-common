@@ -56,3 +56,7 @@ pytest tests/ops/test_collection_console_pg.py -m "pg or not pg"
 ## rollback
 
 PR을 되돌린다. 저장되는 값과 DB 변경이 없다.
+
+## 2026-12-30 후속 근거
+
+[소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 임시 PostgreSQL 18과 모의 Dagster로 목록과 시간표, 미리보기를 대조했다. 운영 서버 성능과 실사용 기록은 이 값으로 판정하지 않는다.

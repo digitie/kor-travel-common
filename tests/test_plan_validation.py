@@ -50,7 +50,9 @@ class PlanValidationTests(unittest.TestCase):
                     f"- Gate: `G0`\n- 선행: {item['deps']}\n")
             self.path(item["id"]).write_text(text, encoding="utf-8")
         header = "| ID | 상태 | 우선순위 | 작업 | 선행 |\n|---|---|---|---|---|\n"
-        opened = "# 작업\n\n3개의 상세 작업이 있다.\n\n" + header
+        closed = sum(item["status"] == "DONE" for item in self.items)
+        opened = (f"# 작업\n\n3개의 상세 작업이 있다. 완료하거나 종료한 {closed}개, "
+                  f"열린 {len(self.items) - closed}개.\n\n" + header)
         done = "# 완료\n\n" + header
         for item in self.items:
             if item["status"] == "DONE":
@@ -165,6 +167,19 @@ class PlanValidationTests(unittest.TestCase):
         self.items[1]["status"] = "DONE"
         self.write_repo()
         self.invalid("DONE인데 선행")
+
+    def test_open_and_done_totals_cannot_be_stale_even_if_sum_matches(self):
+        path = self.root / "docs/tasks.md"
+        self.edit(path, "완료하거나 종료한 0개, 열린 3개", "완료하거나 종료한 1개, 열린 2개")
+        self.invalid("완료하거나 종료한 task 수 불일치")
+        self.invalid("열린 task 수 불일치")
+
+    def test_missing_or_repeated_partial_count(self):
+        for old, new in (("열린 3개", "열린 목록"), ("열린 3개", "열린 3개, 열린 3개")):
+            with self.subTest(new=new):
+                self.write_repo()
+                self.edit(self.root / "docs/tasks.md", old, new)
+                self.invalid("열린 task 수 불일치")
 
     def test_count_mismatch(self):
         self.edit(self.root / "docs/tasks.md", "3개의 상세 작업", "35개의 상세 작업")

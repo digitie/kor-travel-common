@@ -451,6 +451,81 @@ async def test_memory_is_bounded_when_the_database_stays_down(monkeypatch):
 
 
 @sync
+async def test_refresh_budget_includes_initial_read_flush_and_reload(monkeypatch):
+    clock = Clock()
+    db = FakeDatabase(row(), row(2, OTHER))
+    keys = store(db, clock)
+    read, write = keys._read, keys._write
+    started = clock.mono
+    waits = []
+    finished = asyncio.Event()
+
+    async def slow_read(conn):
+        snapshot = await read(conn)
+        clock.advance(0.25)
+        return snapshot
+
+    async def slow_write(conn, usage, rows):
+        clock.advance(0.75)
+        await write(conn, usage, rows)
+
+    async def sleep(delay):
+        waits.append(delay)
+        if len(waits) == 2:
+            finished.set()
+            await asyncio.Event().wait()
+        clock.advance(delay)
+
+    monkeypatch.setattr(keys, "_read", slow_read)
+    monkeypatch.setattr(keys, "_write", slow_write)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    await keys.start()
+    try:
+        # 첫 조회 직후 다른 프로세스가 한 키를 폐기하고 다른 키의 한도를 줄인다.
+        keys.authenticate(OTHER)
+        db.rows = [row(2, OTHER, per_day=1)]
+        async with asyncio.timeout(2):
+            await finished.wait()
+        assert waits == [runtime.INTERVAL_SECONDS - 0.25, runtime.INTERVAL_SECONDS - 1.0]
+        assert clock.mono - started < 5.0
+        assert refused(keys).reason == "invalid"
+        assert refused(keys, OTHER).reason == "limit"
+        assert db.counters[2]["day_count"] == 1
+    finally:
+        await keys.stop()
+
+
+@sync
+async def test_late_refresh_yields_once_and_does_not_replay_missed_cycles(monkeypatch):
+    clock = Clock()
+    keys = store(FakeDatabase(row()), clock)
+    waits = []
+    finished = asyncio.Event()
+
+    async def sleep(delay):
+        waits.append(delay)
+        if len(waits) == 3:
+            finished.set()
+            await asyncio.Event().wait()
+        clock.advance(delay)
+
+    async def slow_flush():
+        if len(waits) == 1:
+            clock.advance(3 * runtime.INTERVAL_SECONDS)
+        return True
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    monkeypatch.setattr(keys, "flush", slow_flush)
+    await keys.start()
+    try:
+        async with asyncio.timeout(2):
+            await finished.wait()
+        assert waits == [runtime.INTERVAL_SECONDS, 0, runtime.INTERVAL_SECONDS]
+    finally:
+        await keys.stop()
+
+
+@sync
 async def test_background_task_writes_and_reads(monkeypatch):
     monkeypatch.setattr(runtime, "INTERVAL_SECONDS", 0.01)
     db = FakeDatabase(row())

@@ -39,7 +39,7 @@ Dagster 일정(cron) 없이 감지기(sensor)가 실행하는 수집도 공용 �
 - [x] 주기를 바꾸는 단추가 없고 서버도 저장과 미리 보기를 거절한다.
 - [x] 일정만 쓰는 앱은 응답의 일정이 그대로이고 Dagster 요청이 늘지 않는다.
 - [x] 없는 감지기나 job을 적으면 CI 명령이 실패한다.
-- [ ] Concierge가 채택하고 390px와 1440px에서 확인한다.
+- [x] Concierge가 채택하고 390px와 1440px에서 확인한다.
 
 ## 검증 명령
 
@@ -55,3 +55,7 @@ pytest tests/ops/test_collection_console_pg.py -m "pg or not pg"
 ## rollback
 
 PR을 되돌린다. DB 변경이 없다. 앱은 `sensors`와 `targets`를 빼면 전과 같다.
+
+## 추가 확인 (2026-12-30)
+
+Concierge b2689b4b 기반의 로컬 화면에서 390px와 1440px 모두 감지기 일정의 마지막 성공과 메모리·CPU 표시를 확인했다. 실제 운영 서버와 소유자의 화면 승인은 별도다.

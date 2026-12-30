@@ -1,8 +1,16 @@
+## 2026-12-30 — 공용화 후속 통합
+
+[#372](https://github.com/digitie/kor-travel-common/pull/372)는 이전 후보와 외부 키 변경 전파, [수집 정체 경보](evidence/stall-alert-range.md), [지도 브라우저 시험](evidence/map-marker-browser.md)을 통합한다. 화면 패키지 1.18.0과 Python 1.19.0이 발행 후보다. 앱별 적용과 정식 발행은 [T-536](tasks/T-536-shared-contracts.md)에서 확인한다.
+
 ## 2026-12-30 — 공개 장소 정보와 화면·운영 검사
 
 [Common #371](https://github.com/digitie/kor-travel-common/pull/371)은 UI·tokens·toast 1.17.0과 Python 1.18.0의 소스 후보다. [적용 범위](tasks/T-536-shared-contracts.md)와 [검토 결과](reviews/adversarial/2026-12-30-common-371.md)를 따른다. main 제작본의 해시를 대조하고 별도 카탈로그 변경을 병합하기 전에는 앱의 최종 배포 파일로 사용하지 않는다.
 
 Ubuntu-26.04 WSL2, Node 26.15.1, npm 12.2.3, Python 3.14에서 검사했다. [재평가](plan/deferred-items-reevaluation.md)는 추적 파일을 대조했다. 이전 설치본의 우회 횟수, 실제 기기 및 새 운영 배포는 NOT_RUN이다. 배포 전에는 Manager와 Transport의 센서 정지·복귀 절차를 함께 검증한다.
+
+## 2026-12-30 — 작업 원장 재검증 (#372)
+
+회수 커서 호환과 중앙 경보를 확인했다. Forest 등록 뒤 다른 일곱 앱의 등록 전후 비교는 미확인이다. UI 1.16 별도 배포는 1.17 후보로 통합했다. [소비 앱 검증 기록](evidence/releases/common-117-consumers.md)에 시험과 미확인 범위를 구분했다. 열린 작업과 완료 작업의 합계는 자동으로 대조한다.
 
 ## 2026-12-26 — UI 1.16.0 후보 카탈로그
 

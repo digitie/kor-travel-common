@@ -160,3 +160,53 @@ def test_stall_message_uses_utc_and_is_one_line_even_after_clock_rollback():
     )
     line = format_stall_alert("STALLED", StallClock("key", 10, "A\nB"), 5)
     assert "stalled_seconds=0" in line and len(line.splitlines()) == 1
+
+
+@pytest.mark.parametrize("with_position", [False, True], ids=["stall", "reconcile-v1"])
+@pytest.mark.parametrize("first", [-1e12, -1e308])
+def test_unrepresentable_start_retries_and_realerts_without_advancing(
+    monkeypatch, with_position, first
+):
+    now = 100.0
+    monkeypatch.setattr(recovery, "wall_clock", lambda: now)
+    prefix = "reconcile-v1:" if with_position else "stall:"
+    position = "저장한 위치"
+
+    def state(clock):
+        return {"clock": clock, "consumer_cursor": position} if with_position else clock
+
+    cursor = prefix + json.dumps(state(StallClock("recovery", first, "Timeout").to_dict()))
+    attempts = []
+    sent = []
+
+    def broken(context, *args):
+        raise RuntimeError
+
+    def notify(context, clock):
+        message = format_stall_alert("STALLED", clock, now)
+        attempts.append(now)
+        if len(attempts) == 1:
+            raise OSError("전송 실패")
+        sent.append(message)
+
+    sensor = reconciliation_sensor(
+        name="recovery",
+        required_resource_keys=set(),
+        reconcile=broken,
+        with_consumer_cursor=with_position,
+        on_stall=notify,
+        realert_after_seconds=120,
+    )
+    # 최초 전송 실패 → 다음 tick 성공 → 간격 안에서는 억제 → 경계에서 재경보.
+    for alerted in (None, 160, 160, 280):
+        cursor = _tick(sensor, cursor).cursor
+        assert cursor.startswith(prefix)
+        clock = StallClock("recovery", first, "RuntimeError", alerted)
+        assert json.loads(cursor.removeprefix(prefix)) == state(clock.to_dict())
+        now += 60
+
+    assert attempts == [100, 160, 280]
+    assert sent == [
+        "STALLED key=recovery first_failed_at=unknown stalled_seconds=unknown "
+        "last_failure=RuntimeError"
+    ] * 2

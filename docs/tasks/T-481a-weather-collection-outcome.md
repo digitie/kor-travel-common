@@ -50,7 +50,7 @@ packages/kor-travel-weather-dagster/tests/**
 - [x] 저장소에 `_record_collection_outcome` 정의가 0개다(grep).
 - [ ] `python` job이 통과하고 Dagster 패키지 시험 수가 로컬 함수 시험을 뺀 만큼만 준다.
 - [ ] 핀 커밋이 세 `pyproject.toml` 자리와 `uv.lock`에서 같다.
-- [ ] 회수 sensor 시험(`sync_recovery` 관련)이 새 핀에서 통과한다.
+- [x] 회수 sensor 시험(`sync_recovery` 관련)이 새 핀에서 통과한다.
 
 ## 검증 명령
 
@@ -70,3 +70,7 @@ uv sync --locked && uv run pytest -q packages/kor-travel-weather-dagster
 ## rollback·release 차단 조건
 
 - `git revert` 1회(핀 포함).
+
+## 2026-12-30 검증 범위
+
+결과 태그 공용 함수 위임을 확인했다. 개발본의 루트 두 곳, Dagster 패키지 한 곳과 uv.lock은 같은 커밋이다. 잠금 환경과 1.18.0 wheel에서 회수 및 태그 관련 54건이 각각 통과했다. Dagster 전체 560건은 wheel에서 통과했다. Weather 전체 3,999건은 수집 목록을 대조한 수다. 앱의 최종 Python CI를 확인한 뒤 판정한다.
