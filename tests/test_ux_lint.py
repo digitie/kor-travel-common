@@ -216,6 +216,34 @@ window.confirm('확인');
             ))
         }), [("W6", 2), ("W6", 4), ("W6", 5)])
 
+    def test_only_same_button_action_preserves_focus(self):
+        self.assertEqual(self.warnings({
+            "async.tsx": "\n".join((
+                "<button disabled={!otherPending && saving} {...pendingProps(saving)} />",
+                "<button disabled={saving} loading={saving} />",
+                "<Button disabled={saving} loading={otherPending} />",
+                "<Button disabled={saving} loading={ false } />",
+                "<Button disabled={!valid || form.saving} loading={form.saving} />",
+                "<button disabled={!saving && otherPending} {...pendingProps(saving)} />",
+                "<button disabled={!saving && busy} {...pendingProps(saving)} {...pendingProps(busy)} />",
+            ))
+        }), [("W6", 1), ("W6", 2), ("W6", 3), ("W6", 4), ("W6", 7)])
+
+    def test_jsx_attribute_spacing_cannot_bypass_focus_check(self):
+        self.assertEqual(self.warnings({
+            "async.tsx": "\n".join((
+                "<Button disabled={saving} loading = { false } />",
+                "<Button disabled={saving} loading = {otherPending} />",
+                "<Button disabled = {saving} loading={ false } />",
+                "<button disabled = {!otherBusy && saving} {...pendingProps(saving)} />",
+                "<Button disabled={!otherPending && saving} loading={false} />",
+                "<button disabled = {!saving && otherBusy} {...pendingProps (saving)} />",
+                "<Button disabled={saving} loading />",
+                "<Button loading=\n { false } disabled = {saving} />",
+                "<Button disabled={!savingAll && (saving || !valid)} loading={savingAll} />",
+            ))
+        }), [("W6", line) for line in (1, 2, 3, 4, 5, 9)])
+
     def test_code_fields_and_marker_focus_are_local(self):
         self.assertEqual(self.warnings({
             "a.css": ".pin:focus-visible{outline:0} .pin:focus-visible .card{outline:2px solid currentColor}\n"
