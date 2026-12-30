@@ -101,6 +101,45 @@ class WorkflowRuleTests(unittest.TestCase):
         self.assertIn("cache-read-only: ${{ github.event_name", sources["workflows/docs.yml"].split(
             "\n  pack-build:\n")[1].split("\n  browser:\n")[0])
 
+    def test_browser_shards_cover_each_number_once(self):
+        """분자와 분모를 실제 Playwright 명령까지 추적한다."""
+        source = self.sources()["workflows/docs.yml"]
+        browser = source.split("\n  browser:\n")[1].split("\n  packages:\n")[0]
+        strategy = browser.split("    strategy:\n")[1].split("\n    runs-on:")[0]
+        self.assertEqual(strategy.splitlines(), [
+            "      fail-fast: false",
+            "      matrix:",
+            "        shard: [1, 2, 3, 4]",
+        ])
+        self.assertNotIn("continue-on-error:", browser)
+        steps = [s for s in browser.split("\n      - ") if "playwright test" in s]
+        self.assertEqual(len(steps), 1)
+        env, command = steps[0].split("\n        run: |\n")
+        self.assertEqual(env.splitlines()[1:], [
+            "        env:",
+            "          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}",
+        ])
+        lines = [line.strip() for line in command.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(lines[-1],
+                         'HOME="$smoke_dir/home" SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- '
+                         'playwright test --config packages/ui/smoke/playwright.radix.config.ts '
+                         '--workers=2 --shard="$SHARD"')
+
+    def test_packages_requires_all_three_jobs_to_succeed(self):
+        """다운로드 전 첫 단계가 실패·생략·취소를 모두 거부해야 한다."""
+        job = self.sources()["workflows/docs.yml"].split("\n  packages:\n")[1]
+        header, first, _ = job.split("\n      - ", 2)
+        self.assertIn("    needs: [pack-build, ui-check, browser]", header.splitlines())
+        self.assertIn("    if: ${{ !cancelled() }}", header.splitlines())
+        self.assertNotIn("continue-on-error:", header)
+        self.assertEqual(first.splitlines()[1:], [
+            "        env:",
+            "          PACK: ${{ needs.pack-build.result }}",
+            "          UI: ${{ needs.ui-check.result }}",
+            "          BROWSER: ${{ needs.browser.result }}",
+            '        run: test "$PACK/$UI/$BROWSER" = success/success/success',
+        ])
+
     def test_release_packs_must_match_browser_input(self):
         """후보만 바꿔 새 체크섬을 만들어도 거부한다. 실제 업로드 직전 명령을 실행한다."""
         import hashlib
