@@ -6,6 +6,11 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | DONE | P2 | 관리 셸 역할 형식 오류 보고기 공용화 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-025](tasks/T-025-decouple-embedded-policy.md) | DONE | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 — 완료 (2026-12-30, PR #377) | T-023, T-024 |
+| [T-437](tasks/T-437-transport-ui-reexport-shims.md) | DONE | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | DONE | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 — 완료 (2026-12-30, PR #377) | T-005 |
+| [T-418](tasks/T-418-map-ui-reexport-shims.md) | DONE | P3 | map: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-510](tasks/T-510-container-base-image-uniformity.md) | DONE | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-505](tasks/T-505-shared-library-marker-palette-request.md) | DONE | P3 | 마커 색(P-01~P-16)의 정본 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-481a](tasks/T-481a-weather-collection-outcome.md) | DONE | P3 | weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-30, PR #377) | T-313 |

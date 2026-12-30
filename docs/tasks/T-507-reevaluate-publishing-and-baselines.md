@@ -1,6 +1,6 @@
-# T-507 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신
+# T-507 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: 문서·도구 테스트
 - 선행: T-005
@@ -115,3 +115,7 @@ python3 -B -X utf8 tools/validate_plan.py
 [정책 검증 보완](https://github.com/digitie/kor-travel-common/pull/376)에서 Forest와 Transport의 여러 줄 checkout 경로를 확인했다. 정적 경로만 허용하며 다른 단계와 동적 입력은 거부한다. 검사기 단위 시험 129건이 통과했다. 앱 8개씩 두 묶음의 전체 보고 16회에서 하한 미달과 만료 예외가 없었다. 권장값 경고는 제외하지 않았다. Renovate 권한과 TypeScript 7 호환성은 기존 재평가 기준을 유지한다.
 
 [독립 검토 두 건과 앱별 근거](../reviews/adversarial/2026-12-30-version-audit.md)를 연결했다. 권장값을 그대로 둔다. 기존 권한으로는 Renovate 설치 가능 여부를 확인할 수 없어 보류한다.
+
+## 종료 (2026-12-30)
+
+[12월 재평가](../plan/reevaluation-2026-12.md)에서 일곱 가지를 검토했다. 두 차례의 앱별 대조와 Forest 정책 변경 뒤 최종 8곳의 재검사에서 하한 미달과 만료 예외가 0건이었다. 버전 검사 129건과 [보완 검토 두 건](../reviews/adversarial/2026-12-30-version-audit-02.md)을 통과했다. 권한 미확인인 Renovate와 린트 도구 상한을 벗어나는 TypeScript 7은 도입을 보류했다.

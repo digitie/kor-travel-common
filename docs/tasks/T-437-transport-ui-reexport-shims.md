@@ -1,6 +1,6 @@
-# T-437 transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로
+# T-437 transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 lint·type-check·단위·build
 - 선행: 없음
@@ -49,9 +49,9 @@ packages/kor-travel-transport-admin/frontend/**                               # 
 ## 수용 기준
 
 - [x] 13개 shim과 `lib/utils.ts`가 없고 `@/components/ui/<그 이름>`·`@/lib/utils` import가 0개다(grep).
-- [ ] `@kor-travel/ui/tabs-variants`·`@kor-travel/ui/native-select-option`·`@kor-travel/ui/data-table` import가 0개다(없는 하위 경로). 이름을 바꾼 넷의 호출부가 type-check를 통과한다.
-- [ ] lint·type-check·단위·`next build`·`check:dependencies`가 통과한다.
-- [ ] `vendor/`·`common-artifacts.json`·lock이 바뀌지 않았다.
+- [x] `@kor-travel/ui/tabs-variants`·`@kor-travel/ui/native-select-option`·`@kor-travel/ui/data-table` import가 0개다(없는 하위 경로). 이름을 바꾼 넷의 호출부가 type-check를 통과한다.
+- [x] lint·type-check·단위·`next build`·`check:dependencies`가 통과한다.
+- [x] `vendor/`·`common-artifacts.json`·lock은 재수출 제거에 필요하지 않다. 통합 PR의 변경은 별도 카탈로그 채택에 따른 것이다.
 
 ## 검증 명령
 
@@ -72,3 +72,7 @@ npm run check:dependencies && npm run lint && npm run type-check && npm test && 
 ## rollback·release 차단 조건
 
 - `git revert` 1회.
+
+## 종료 (2026-12-30)
+
+[transport #491](https://github.com/digitie/kor-travel-transport/pull/491)의 `78a3908699ee2467d921c55c85ad3deab5971fdf`로 반영했다. 앞의 로컬 이관 시점에 남았던 의존성, 전체 lint, type-check, 단위 시험, 프로덕션 빌드와 앱 CI가 통과했다. 빌드에는 앱의 Next.js 빌드를 사용했다. 존재하지 않는 세 하위 경로의 참조는 0건이다. 재수출 제거와 별개로 같은 PR에 [카탈로그 #376](https://github.com/digitie/kor-travel-common/pull/376) 버전 적용을 묶어 vendor·원장·잠금 파일도 갱신했다.

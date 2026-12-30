@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 190개의 상세 작업이 있다. 완료하거나 종료한 161개는 [완료 원장](tasks-done.md)에 있고 열린 29개는 아래 표에 있다.
+총 190개의 상세 작업이 있다. 완료하거나 종료한 166개는 [완료 원장](tasks-done.md)에 있고 열린 24개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -26,7 +26,6 @@
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
 | [T-218](tasks/T-218-radix-library-unification.md) | IN_PROGRESS | P1 | Radix 공통 UI와 소비 앱 의존성 일치 | 없음 |
-| [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | IN_PROGRESS | P2 | 관리 셸 역할 형식 오류 보고기 공용화 | 없음 |
 | [T-226](tasks/T-226-map-basemap-outage-notice.md) | IN_PROGRESS | P2 | 바탕지도 타일 장애 안내와 복구 | 없음 |
 | [T-227](tasks/T-227-back-dismiss-detail-sheet.md) | IN_PROGRESS | P1 | 뒤로 가기로 창 닫기와 지도 상세 틀 | 없음 |
 | [T-319](tasks/T-319-dagster-recovery.md) | IN_PROGRESS | P1 | Dagster 실행 복구 프리미티브 | 없음 |
@@ -49,9 +48,5 @@
 
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
-| [T-025](tasks/T-025-decouple-embedded-policy.md) | IN_PROGRESS | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 | T-023, T-024 |
 | [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | IN_PROGRESS | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
-| [T-418](tasks/T-418-map-ui-reexport-shims.md) | IN_PROGRESS | P3 | map: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
-| [T-437](tasks/T-437-transport-ui-reexport-shims.md) | IN_PROGRESS | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 | 없음 |
 | [T-482b](tasks/T-482b-transport-retry-sensor-for-jobs.md) | IN_PROGRESS | P3 | transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로 | 없음 |
-| [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | IN_PROGRESS | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 | T-005 |

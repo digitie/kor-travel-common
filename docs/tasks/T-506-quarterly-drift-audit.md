@@ -103,7 +103,7 @@ python3 -B -X utf8 tools/validate_plan.py
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
   - [ ] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-geo/actions/runs/52654866477/job/162948778460)에서 잠금 3개를 확인했다.
 - pinvi
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] `docs/api/common.md` §4.2와 `bbox` 설명의 `lng`를 `lon`으로 고친다. 매개변수의 이름과 순서는 바꾸지 않는다(M6).
@@ -112,7 +112,7 @@ python3 -B -X utf8 tools/validate_plan.py
 - concierge
   - [ ] 요청 본문과 장소 검색 응답의 좌표 이름을 화면과 함께 `lon`/`lat`로 바꾼다(M6).
   - [ ] `/version`을 더한다(M5).
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-concierge/actions/runs/52654869878/job/162948788348)에서 잠금 8개를 확인했다.
 - ktdm
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] 응답의 시각에 UTC 표시를 붙이고 화면의 해석을 함께 확인한다(M7).
@@ -131,7 +131,7 @@ python3 -B -X utf8 tools/validate_plan.py
   - [ ] 관리 헤더를 `X-<AppId>-<Purpose>` 형식으로 받는다. 두 이름을 함께 받는 기간을 둔다(M8.1).
   - [ ] `/readyz`를 더한다(M5).
   - [ ] 산출물의 직렬화를 규약에 맞춘다(M1).
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-weather/actions/runs/52654867727/job/162948782178)에서 잠금 3개를 확인했다.
 
 ## 2026-12-30 추가 확인 (PR #377)
 
