@@ -1,3 +1,8 @@
+## Python 1.19.2 후보
+
+- 수집을 재개한 뒤 관리 화면에서 정지된 일정만 계속 보이는 문제와 편집 시 부하 조회 범위를 다룬다. [일정 편집 검증](docs/tasks/T-527-overlap-forecast.md)에서 전체 목록이 준비되는 시간과 편집 결과가 확정되는 시간을 따로 잰다.
+- 이미 여덟 앱에서 대조한 1.19.1 후보의 해시를 유지한다. 화면 세 패키지는 1.18.1 그대로이며 이 수정으로 응답 필드나 DB 스키마가 바뀌지 않는다.
+
 ## UI · tokens · toast 1.18.1 · Python 1.19.1 후보
 
 [화면 패키지 검증](docs/evidence/releases/ops-console-ui-1.18.1-catalog.md)과 [Python 빌드 기록](docs/evidence/releases/py-1.19.1.md)을 확인한다. 소비자 반영과 운영 검증 뒤에 발행한다.
