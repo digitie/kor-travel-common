@@ -13,7 +13,7 @@
 | `kor-travel-concierge` | `frontend` | — | — | — | — | `npm frontend/package-lock.json (root)`<br>`requirements backend/requirements.txt (backend)`<br>`requirements etl/requirements.txt (etl)`<br>`requirements mcp/requirements.txt (mcp)`<br>`requirements scheduler/requirements.txt (scheduler)` | — | — | 0 / 0 | report | 미등록 |
 | `kor-travel-docker-manager` | `frontend` | — | — | — | — | `npm frontend/package-lock.json (root)`<br>`poetry backend/poetry.lock (backend)` | — | — | 0 / 0 | report | 미등록 |
 | `kor-travel-geo` | `ui` | — | — | — | — | `npm kor-travel-geo-ui/package-lock.json (root)` | — | — | 0 / 0 | report | 미등록 |
-| `kor-travel-map` | `admin` | — | — | — | — | `npm package-lock.json (packages/kor-travel-map-admin/frontend)` | — | — | 0 / 0 | report | `b7085e10d5ba6bb4567b712e076ab7ff693f1d3c`, `c494e227e010565be295de3f9670b2f7c8c20944` |
+| `kor-travel-map` | `admin` | — | — | — | — | `npm package-lock.json (packages/kor-travel-map-admin/frontend)` | — | — | 0 / 0 | report | `c494e227e010565be295de3f9670b2f7c8c20944` |
 | `kor-travel-weather` | `admin` | — | — | — | — | `npm packages/kor-travel-weather-admin/frontend/package-lock.json (root)`<br>`uv uv.lock (root)` | — | — | 0 / 0 | report | `6003da995fa4b35799f9dadc406c6ba2878bfbae` |
 | `pinvi` | `apps/api` | — | — | — | — | `uv apps/api/uv.lock (apps/api)` | — | — | 0 / 0 | report | 미등록 |
 | `pinvi` | `apps/etl` | — | — | — | — | — | — | — | 0 / 0 | report | 미등록 |
