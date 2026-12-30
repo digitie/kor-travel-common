@@ -49,5 +49,6 @@
 | Concierge | [#383](https://github.com/digitie/kor-travel-concierge/pull/383) | [`b22e09992f`](https://github.com/digitie/kor-travel-concierge/commit/b22e09992fc529f58331e41fec877b96fa51a251) |
 | Forest | [#65](https://github.com/digitie/kor-travel-forest/pull/65) | [`25642a0bf0`](https://github.com/digitie/kor-travel-forest/commit/25642a0bf00993bc209846266ba772c0b597eec1) |
 | Transport 복귀용 | [#493](https://github.com/digitie/kor-travel-transport/pull/493) | [`0de66250d5`](https://github.com/digitie/kor-travel-transport/commit/0de66250d58ed3e0a07d26d8a90ac9b0355d4dd7) |
+| Transport | [#494](https://github.com/digitie/kor-travel-transport/pull/494) | [`2cd6a9a0af`](https://github.com/digitie/kor-travel-transport/commit/2cd6a9a0afb3b3c20fc7399bd5ae5afd87892362) |
 | PinVi | [#1006](https://github.com/digitie/pinvi/pull/1006) | [`5344027aae`](https://github.com/digitie/pinvi/commit/5344027aae2d23d03e7932819102c25939f5866e) |
 | Weather | [#442](https://github.com/digitie/kor-travel-weather/pull/442) | [`06dfc347d1`](https://github.com/digitie/kor-travel-weather/commit/06dfc347d127d0ce8148dd297171a627f5dd8444) |
