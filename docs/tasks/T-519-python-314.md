@@ -1,6 +1,6 @@
-# T-519 전 프로젝트 Python 3.14 이전
+# T-519 전 프로젝트 Python 3.14 이전 — 완료 (2026-12-30, PR #384)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 앱별 CI와 로컬 전체 시험, 실제 이미지 확인
 - 선행: 없음
@@ -36,8 +36,8 @@
 
 ## 수용 기준
 
-- [ ] 앱마다 CI, 이미지, `requires-python`, ruff와 mypy 기준이 3.14 하나다.
-- [ ] 앱마다 전체 시험 수가 3.12 때와 같거나, 다른 이유가 적혀 있다.
+- [x] 앱마다 CI, 이미지, `requires-python`, ruff와 mypy 기준이 3.14 하나다.
+- [x] 앱마다 전체 시험 수가 3.12 때와 같거나, 다른 이유가 적혀 있다.
 - [x] 3.13 이하에서 고정된 필수 검사 이름이 남지 않는다.
 
 ## 2026-12-30 후속 근거
@@ -75,3 +75,11 @@
 - Manager의 CI가 검사하는 루트 `scripts`에는 백엔드의 Ruff 설정이 닿지 않았다. 루트 Ruff와 백엔드 mypy의 버전을 명시한 별도 수정안에서 두 경로의 3.14 설정을 확인했다. CI와 같은 `ruff check --ignore EXE001 backend/src backend/tests scripts`가 통과했다. Forest·Transport·Concierge의 해당 CI에는 Ruff·mypy 실행이 없고 세 앱의 대표 파일에서 Ruff 대상 버전도 명시되지 않았다.
 - 12월 30일 GitHub의 main 규칙과 보호 상태를 읽었다. Map·Geo·Weather·Pinvi·Transport의 필수 검사는 gate, Forest는 이전 이름 7개였다. 3.13 이하를 명시한 이름은 0개다. Common·Manager·Concierge는 보호되지 않아 필수 검사 전환으로 집계하지 않았다.
 - [Map #1746의 이미지 제작](https://github.com/digitie/kor-travel-map/actions/runs/52657074584/job/162956144672)에서 3.14 베이스와 성공을 확인했다. 제작 성공과 기동 검증은 별개다. 8개 앱의 최종 이미지에서 실행 버전과 기동을 확인하고, 전체 로컬 시험과 증감 설명이 남은 범위를 보완한 뒤 완료한다. 공용 라이브러리의 3.12 최소 지원은 유지한다.
+
+## 2026-12-30 최종 대조
+
+여덟 앱에서 CI 27곳과 Python Dockerfile의 직접 베이스를 확인했다. 패키지는 requires-python, requirements 방식은 실행 환경과 도구 설정으로 3.14를 지정한다. Forest·Transport·Concierge, Pinvi ETL과 Manager의 명시가 빠진 경로를 보완하고 Ruff와 mypy가 해석한 설정도 확인했다. 기존 3.12 실행과 다른 커밋의 전체 개수는 동일성 근거로 쓰지 않았다. 시험의 추가와 분할은 [CI 검증](T-518-ci-speed-and-uniformity.md)의 동일 소스 수집 결과로 확인했다.
+
+12월 30일 18:51~18:54 KST에 실제 실행 파일을 확인했다. n150의 Map, PinVi, Concierge, Forest와 Odroid의 Weather, Geo, Transport에서 API 및 코드 서버 14개가 모두 Python 3.14.11이다. 두 Manager의 서비스 가상 환경은 3.14.4다. 공용 라이브러리의 이전 버전 지원과 앱의 실행 버전은 구분한다.
+
+3.12 시절과 현재는 대상 소스와 시험 목록이 다르다. Manager는 전환 전부터 시스템 3.14를 썼다. Geo와 Concierge의 권한·셸 회귀, Map의 인증 응답과 부하 표본, Transport의 재시도 센서 및 시간표, Weather의 배포 진입점, Forest의 설정·인증, PinVi의 로그인·초대 복귀에 검사가 추가·변경됐다. 이전 개수와 같다는 주장은 하지 않는다. 분할의 영향은 동일 소스 시험 ID와 등장 횟수를 대조했다. Forest 1,845건, Transport 5,192건, PinVi API 통합 1,516건, Weather 4,006건에서 중복과 누락이 없었다.
