@@ -1977,10 +1977,8 @@ class CollectionConsole:
         token, began = _STEPS.set(steps), monotonic()
         try:
             async with asyncio.timeout(_COUNT_SECONDS):
-                server, loads, history = await asyncio.gather(
-                    self._server_or_none(),
-                    self._db(lambda conn: recent_loads_by_job(conn, self._loads)),
-                    self._memory_history(),
+                server, history = await asyncio.gather(
+                    self._server_or_none(), self._memory_history()
                 )
                 # 아직 읽고 있으면 세지 못한 것이 아니다. 목록도 이때 세는 중이라고 적는다.
                 while (
@@ -2000,6 +1998,13 @@ class CollectionConsole:
                     return None
                 if count.left():
                     raise ForecastStopped
+                # 기다리는 동안 일정이 바뀔 수 있다. 최종 일정에서 실제로 일하는 작업만 읽는다.
+                loaded = server.find(self._location, spec.schedule)
+                if loaded is None:
+                    return None
+                loads = [] if loaded.only_checks else await self._db(
+                    lambda conn: recent_loads(conn, self._loads, loaded.job_name)
+                )
                 with _step("build"):
                     found = await self._desk.run(
                         partial(self._preview, spec, after, loads, server, history, outlook),
@@ -2048,7 +2053,7 @@ class CollectionConsole:
 
     def _preview(
         self, spec: CollectionSpec, after: str,
-        loads: Mapping[str, Sequence[Mapping[str, Any]]], server: _Server,
+        loads: Sequence[Mapping[str, Any]], server: _Server,
         history: Sequence[tuple[datetime, int]], outlook: _Outlook | None,
         stop: Callable[[], bool],
     ) -> _Found | None:
@@ -2064,8 +2069,7 @@ class CollectionConsole:
 
         # 꺼 둔 일정도 켰을 때를 보여 준다.
         key = (self._location, name)
-        rows = [_load(row) for row in loads.get(loaded.job_name, ())]
-        peak = usual_range([row["peak_rss_bytes"] for row in rows])
+        peak = usual_range([row["peak_rss_bytes"] for row in loads])
 
         def counted(cron: str) -> str:
             return self._regular(spec, cron) or cron

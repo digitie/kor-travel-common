@@ -200,6 +200,11 @@ def measuring_since(conn: Connection, tables: tuple[Table, Table]) -> datetime |
     return conn.execute(select(func.min(loads.c.started_at)).where(_measured(loads))).scalar()
 
 
+def _recent_order(loads: Table) -> tuple[ColumnElement[Any], ...]:
+    """30건 경계에서 시작 시각이 같아도 목록과 미리보기가 같은 실행을 고른다."""
+    return loads.c.started_at.desc(), loads.c.run_id.asc()
+
+
 def recent_loads(
     conn: Connection, tables: tuple[Table, Table], job_name: str, *, limit: int = 30
 ) -> list[Mapping[str, Any]]:
@@ -208,7 +213,7 @@ def recent_loads(
 
     loads = tables[0]
     query = select(loads).where(loads.c.job_name == job_name, _measured(loads))
-    rows = conn.execute(query.order_by(loads.c.started_at.desc()).limit(limit)).mappings()
+    rows = conn.execute(query.order_by(*_recent_order(loads)).limit(limit)).mappings()
     return [dict(row) for row in rows]
 
 
@@ -221,7 +226,7 @@ def recent_loads_by_job(
     loads = tables[0]
     ranked = (
         select(loads, func.row_number().over(
-            partition_by=loads.c.job_name, order_by=loads.c.started_at.desc()
+            partition_by=loads.c.job_name, order_by=_recent_order(loads)
         ).label("position"))
         .where(_measured(loads))
         .subquery()
