@@ -1,4 +1,4 @@
-# T-506 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절
+# T-506 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 — 완료 (2026-12-30, PR #384)
 
 - 상태: DONE
 - 우선순위: P2

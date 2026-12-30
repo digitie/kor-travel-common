@@ -1,3 +1,7 @@
+## 2026-12-30 — 관리자와 네 소비 앱의 교체
+
+[#384의 적용 기록](evidence/releases/common-1181-adoption.md)에서 21건의 채택을 추적한다. 두 Manager의 관리 화면, n150 공용 Dagster, Concierge·Forest·Map·PinVi를 교체했다. [T-227](tasks/T-227-back-dismiss-detail-sheet.md)의 세 엔진 시험과 PinVi 채택을 확인했다. Odroid 공용 호스트와 Geo·Weather·Transport의 운영 확인, CI 시간 비교와 최종 발행이 남았다.
+
 ## 2026-12-30 — UI 1.18.1과 Python 1.19.1 후보 고정
 
 [#382](https://github.com/digitie/kor-travel-common/pull/382) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.1-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.1.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다.

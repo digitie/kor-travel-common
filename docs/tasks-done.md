@@ -6,10 +6,11 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
-| [T-532](tasks/T-532-ui-1-13-py-1-15.md) | DONE | P2 | UI 1.13과 Python 1.15 | 없음 |
-| [T-536](tasks/T-536-shared-contracts.md) | DONE | P1 | 공개 장소 정보와 화면·운영 도구 공용화 | 없음 |
-| [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | DONE | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
-| [T-506](tasks/T-506-quarterly-drift-audit.md) | DONE | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 | T-012 |
+| [T-227](tasks/T-227-back-dismiss-detail-sheet.md) | DONE | P1 | 뒤로 가기로 창 닫기와 지도 상세 틀 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-532](tasks/T-532-ui-1-13-py-1-15.md) | DONE | P2 | UI 1.13과 Python 1.15 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-536](tasks/T-536-shared-contracts.md) | DONE | P1 | 공개 장소 정보와 화면·운영 도구 공용화 — 완료 (2026-12-30, PR #384) | 없음 |
+| [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | DONE | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook — 완료 (2026-12-30, PR #384) | T-403, T-103 |
+| [T-506](tasks/T-506-quarterly-drift-audit.md) | DONE | P2 | 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절 — 완료 (2026-12-30, PR #384) | T-012 |
 | [T-513](tasks/T-513-consumer-followups.md) | DONE | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
 | [T-526](tasks/T-526-ui-1-11-py-1-13.md) | DONE | P2 | UI 1.11과 Python 1.13 | 없음 |
 | [T-523](tasks/T-523-admin-accounts.md) | DONE | P1 | 관리자 계정 여러 개와 계정 관리 화면 | T-224 |

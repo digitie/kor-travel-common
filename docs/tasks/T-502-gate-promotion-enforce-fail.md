@@ -1,4 +1,4 @@
-# T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook
+# T-502 gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook — 완료 (2026-12-30, PR #384)
 
 - 상태: DONE
 - 우선순위: P2
