@@ -1,6 +1,6 @@
 {
   "name": "@kor-travel/toast",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "peers": {
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,3 +1,7 @@
+## 2026-12-30 — 공용화 후속 통합
+
+[#372](https://github.com/digitie/kor-travel-common/pull/372)는 이전 후보와 외부 키 변경 전파, [수집 정체 경보](evidence/stall-alert-range.md), [지도 브라우저 시험](evidence/map-marker-browser.md)을 통합한다. 화면 패키지 1.18.0과 Python 1.19.0이 발행 후보다. 앱별 적용과 정식 발행은 [T-536](tasks/T-536-shared-contracts.md)에서 확인한다.
+
 ## 2026-12-30 — 공개 장소 정보와 화면·운영 검사
 
 [Common #371](https://github.com/digitie/kor-travel-common/pull/371)은 UI·tokens·toast 1.17.0과 Python 1.18.0의 소스 후보다. [적용 범위](tasks/T-536-shared-contracts.md)와 [검토 결과](reviews/adversarial/2026-12-30-common-371.md)를 따른다. main 제작본의 해시를 대조하고 별도 카탈로그 변경을 병합하기 전에는 앱의 최종 배포 파일로 사용하지 않는다.

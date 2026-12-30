@@ -55,4 +55,4 @@ Map, Pinvi, Concierge, Forest, Transport, Weather, Geo, Docker Manager는 `agent
 
 [소비 앱 검증](../evidence/releases/common-117-consumers.md)과 [제작본](https://github.com/digitie/kor-travel-common/pull/371)을 대조했다. 소비 앱별 채택 PR을 확인할 때까지 진행 중으로 둔다.
 
-[T-535](T-535-next-ui.md)의 단독 배포를 대신해 1.17.0 제작본 검증과 앱별 고정, 실물 iPhone과 음성 확인 여부를 추적한다.
+[T-535](T-535-next-ui.md)의 단독 배포를 대신해 1.17.0 후보를 통합한 1.18.0 제작본 검증과 앱별 고정, 실물 iPhone과 음성 확인 여부를 추적한다.
