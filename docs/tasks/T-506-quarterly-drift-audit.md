@@ -1,10 +1,10 @@
 # T-506 분기별 cross-repo drift 감사 runbook + 첫 실행 + 조사 기준 커밋 갱신 절
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 문서 검증
 - 선행: T-012
-- 외부 선행: 부분 복제에서 빠진 과거 우회 패치 이력 대조
+- 외부 선행: 없음
 
 ## 목표
 
@@ -101,7 +101,7 @@ python3 -B -X utf8 tools/validate_plan.py
   - [x] 산출물 세 개의 직렬화를 규약에 맞춘다. 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M1, M10).
 - geo
   - [x] API 계약을 규약(M8)과 대조해 맞춘다.
-  - [ ] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
+  - [x] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
   - [x] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
   - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-geo/actions/runs/52654866477/job/162948778460)에서 잠금 3개를 확인했다.
 - pinvi
@@ -163,3 +163,15 @@ T-012 원격 검증 대기는 해소됐다. #372 [Linux](https://github.com/digi
 병합 SHA에서 `git log --since-as-filter=2026-10-01T00:00:00+09:00 --no-renames --no-abbrev --raw`로 package.json·*lock.yaml 및 UI 패치 파일의 변경 전후 객체를 앱별 중복 제거했다. `git cat-file --batch`로 읽은 205개에서 patch-package·patchedDependencies·patch:@kor-travel/ui는 발견하지 못했다. 설치 경로를 참조하는 24개는 의존성 검사와 개발·빌드 준비 스크립트였다. 추적 UI 패치 경로 변경은 없었다. **NOT_RUN** 부분 복제에서 빠진 525개 객체는 원격 조회 없이 확인할 수 없어 과거 우회 0건으로 결론 내리지 않는다. 전체 이력 대조가 남는다.
 
 OpenAPI 메인 산출물 8개 모두 세 운영 경로와 인증 스킴 참조를 확인했다. 정렬·UTF-8·들여쓰기 2칸·끝 개행으로 다시 직렬화한 결과가 원본과 일치했다. Map의 admin·service·user 산출물은 PinVi의 세 계약 사본과 바이트가 같다. Geo `/v1/ops`의 422 선언 19개에 HTTPValidationError가 없고, 기존 두 별칭은 유지된다. `docker/api.Dockerfile:105`의 `/v1/healthz` 호출 이전은 남는다. 앱별 계약 시험 소스와 응답·헤더 구현도 대조했다. 31개 예외를 일괄 해제하지 않는다.
+
+## 2026-12-30 최종 대조
+
+[승인 핀 갱신](https://github.com/digitie/kor-travel-common/pull/377) 뒤 [Map tokens 설치와 두 번들러 검증](https://github.com/digitie/kor-travel-common/actions/runs/52665379219)이 통과했다. 분기 감사 기준인 여덟 앱과 일곱 항목, 예외별 다음 검토일은 위 표와 [첫 감사](../reports/drift-audit-2026-Q4.md)에 기록했다.
+
+부분 복제에서 빠진 변경 객체를 각 원격에서 가져와 2026년 10월 1일 이후 병합본의 변경을 다시 읽었다. 대상은 Map 82개, PinVi 173개, Weather 64개, Transport 200개, Geo 58개, Forest 43개, Concierge 68개, Manager 42개다. 대상 730개 중 읽지 못한 객체는 0개다. 각 저장소에서 다음 명령의 변경 전후 객체를 중복 없이 추려 `git cat-file --batch`로 검사했다.
+
+```bash
+git log --since-as-filter=2026-10-01T00:00:00+09:00 --no-renames --no-abbrev --raw --format= HEAD -- package.json '**/package.json' '*lock.yaml' '**/*lock.yaml' '*.patch' '**/*.patch'
+```
+
+`patch-package`, `patchedDependencies`, `patch:@kor-travel/ui` 표식은 없었다. 설치된 UI 경로를 사용하는 633줄은 검사 명령 365줄과 개발·빌드 준비 268줄이었다. 이력 범위 밖의 변경과 추적하지 않은 파일은 이 수치에 포함하지 않는다. Geo의 API 이미지와 배포 스크립트는 `/health`를 기준으로 확인했고 기존 별칭은 유지한다. 격리 환경에서 두 계약 시험 파일 24건이 통과했다. 운영 인스턴스 확인은 배포 기록으로 구분한다.
