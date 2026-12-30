@@ -497,11 +497,16 @@ def _button_attributes(masked: str, start: int) -> tuple[dict[str, tuple[int, st
             index = _value_end(masked, index) if masked[index] == "{" else index + 1
             continue
         index = name.end()
+        while index < len(masked) and masked[index].isspace():
+            index += 1
         if masked[index : index + 1] != "=":
             found[name.group()] = name.start(), "true"
             continue
-        end = _value_end(masked, index + 1)
-        found[name.group()] = name.start(), masked[index + 1 : end]
+        index += 1
+        while index < len(masked) and masked[index].isspace():
+            index += 1
+        end = _value_end(masked, index)
+        found[name.group()] = name.start(), masked[index:end]
         index = end
     return found, index
 
@@ -616,7 +621,7 @@ def _wide_labels(masked: str) -> list[int]:
     return list(positions.values())
 
 
-def _keeps_focus_when_pending(value: str, opening: str) -> bool:
+def _keeps_focus_when_pending(value: str, opening: str, loading: str) -> bool:
     """진행 중이면 disabled를 해제하는 형태만 인정한다. 다른 조건의 부정은 제외한다."""
     expr = value.strip()[1:-1].strip()
     if not expr.startswith("!") or len(expr) > 2048:
@@ -643,9 +648,28 @@ def _keeps_focus_when_pending(value: str, opening: str) -> bool:
         return False
     # 복원과 페이지 이동 등 여러 동작이 같은 잠금을 공유할 수 있다.
     # 이 단추의 pendingProps에 넘긴 값과 disabled를 푸는 조건이 같아야 한다.
-    return bool(_IN_PROGRESS.search(guard) or re.search(
-        r"\{\s*\.\.\.pendingProps\(\s*" + re.escape(guard) + r"\s*\)\s*\}", opening
-    ))
+    calls = re.findall(r"\bpendingProps\s*\(", opening)
+    if calls:
+        return len(calls) == 1 and bool(re.search(
+            r"\{\s*\.\.\.\s*pendingProps\s*\(\s*" + re.escape(guard) + r"\s*\)\s*\}", opening
+        ))
+    if loading:
+        return loading[1:-1].strip() == guard
+    return bool(_IN_PROGRESS.search(guard)) and not _IN_PROGRESS.search(expr[first + 2 :])
+
+
+def _loading_preserves_focus(disabled: str, loading: str) -> bool:
+    """공용 Button이 같은 동작에서 native disabled를 해제할 때만 제외한다."""
+    if loading == "true":
+        return True
+    action = loading[1:-1].strip()
+    if action == "true":
+        return True
+    if not re.fullmatch(r"[\w.]+", action) or action in {"false", "null", "undefined"}:
+        return False
+    expr = disabled[1:-1].strip()
+    return any(part.strip() == action for part in expr.split("||"))
+
 
 
 def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool = True) -> list[dict[str, object]]:
@@ -690,9 +714,12 @@ def scan_warnings(path: Path, relative: str, masked: str, viewport_cover: bool =
                 continue  # 앞 단추의 속성 안이다. 닫히지 않은 태그를 거듭 읽지 않는다.
             attributes, end = _button_attributes(masked, match.end())
             at, value = attributes.get("disabled", (0, ""))
-            if not _IN_PROGRESS.search(value) or _keeps_focus_when_pending(value, masked[match.end():end]):
+            if not _IN_PROGRESS.search(value):
                 continue
-            if attributes.get("loading", (0, "{false}"))[1].strip() not in ("{false}", "{null}", "{undefined}"):
+            loading = attributes.get("loading", (0, ""))[1].strip() if match.group() == "<Button" else ""
+            if _keeps_focus_when_pending(value, masked[match.end():end], loading):
+                continue
+            if loading and _loading_preserves_focus(value, loading):
                 continue
             # 저장하는 동안 닫기를 막는 것처럼, 자기 일이 아닌 때에 막는 단추는 세지 않는다.
             if _CLOSES.fullmatch(attributes.get("onClick", (0, ""))[1][:200]) and "cancel" not in value.lower():
