@@ -208,6 +208,84 @@ class Case(unittest.TestCase):
         return list(self.state.parent.glob("state.json.restored-*"))
 
 
+class ObserverTransitionTest(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+
+    def pause(self, *, fail="", runs=()):
+        active = iter(runs)
+
+        def step(name):
+            self.calls.append(name)
+            return name != fail
+
+        def busy():
+            if not step("active"):
+                raise TimeoutError
+            return next(active, False)
+
+        return tool.pause_with_observers(
+            ["launcher"], stop=lambda group: step("stop " + group[0]),
+            drain=lambda: step("drain"), observers=lambda: ["observer"],
+            catch_up=lambda group: step("tick " + group[0]), active=busy,
+            recover=lambda group: step("recover " + group[0]),
+        )
+
+    def test_completion_run_restarts_drain_and_tick_barrier(self):
+        self.assertTrue(self.pause(runs=[True, False, False]))
+        self.assertEqual(self.calls, [
+            "stop launcher", "drain", "tick observer", "active",
+            "drain", "tick observer", "active", "stop observer", "active",
+        ])
+
+    def test_failure_before_final_stop_leaves_observers_running(self):
+        for failed in ("stop launcher", "drain", "tick observer"):
+            with self.subTest(failed=failed):
+                self.calls.clear()
+                self.assertFalse(self.pause(fail=failed))
+                self.assertNotIn("stop observer", self.calls)
+
+    def test_partial_stop_or_late_run_recovers_observers_only(self):
+        for failed, runs in [("stop observer", []), ("", [False, True])]:
+            self.calls.clear()
+            self.assertFalse(self.pause(fail=failed, runs=runs))
+            self.assertEqual(self.calls[-1], "recover observer")
+
+    def test_lost_final_read_never_reports_success(self):
+        active = mock.Mock(side_effect=[False, TimeoutError])
+        recovered = mock.Mock()
+        with self.assertRaises(TimeoutError):
+            tool.pause_with_observers(
+                [], stop=lambda group: True, drain=lambda: True, observers=lambda: ["watch"],
+                catch_up=lambda group: True, active=active, recover=recovered,
+            )
+        recovered.assert_called_once_with(["watch"])
+
+    def test_no_observers_still_checks_for_late_runs(self):
+        self.assertFalse(tool.pause_with_observers(
+            ["job"], stop=lambda group: True, drain=lambda: True, observers=list,
+            catch_up=lambda group: self.fail("no observer"), active=lambda: True,
+            recover=lambda group: self.fail("nothing to recover"),
+        ))
+
+    def test_restore_preserves_overrides_legacy_and_disabled_entries(self):
+        saved = {key: {"status": "RUNNING", "default_status": "RUNNING"} for key in (
+            "sensor:regular", "sensor:watch", "schedule:before", "sensor:gone",
+            "sensor:manual", "schedule:lowered", "sensor:live", "sensor:off",
+        )}
+        saved["sensor:off"]["status"] = "STOPPED"
+        saved["sensor:manual"]["stored"] = True
+        saved["schedule:lowered"]["stored"] = False
+        current = {key: key for key in saved if key != "sensor:gone"}
+        current["sensor:new"] = "sensor:new"
+        self.assertEqual(tool.restore_plan(
+            saved, current, running=lambda name: name == "sensor:live",
+            default=lambda name: "STOPPED", observer=lambda name: name == "sensor:watch",
+        ), (["sensor:gone"], ["schedule:lowered"], [
+            "sensor:watch", "sensor:manual", "sensor:regular", "schedule:before",
+        ]))
+
+
 class PauseTest(Case):
     def test_round_trip_restores_only_what_was_running(self):
         self.assertEqual(self.pause(), 0, self.out)
