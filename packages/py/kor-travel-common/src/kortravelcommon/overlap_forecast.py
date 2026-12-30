@@ -216,28 +216,32 @@ def _draw(job: PlannedJob, samples: Sequence[int], count: int, repeat: int) -> l
 
 
 def _crowds(runs: Sequence[Span], limit: int) -> list[tuple[int, int, int]]:
-    """기준에 1분 넘게 닿은 구간의 (시작, 끝, 가장 많을 때의 수)."""
-    changes = [(start, 1) for _, start, _, _ in runs] + [(end, -1) for _, _, end, _ in runs]
-    changes.sort()  # 같은 때면 끝나는 것이 먼저다.
+    """시작 순서의 실행에서 기준에 1분 이상 닿은 구간의 (시작, 끝, 가장 많을 때의 수)."""
+    # 시작 순서로 i번째(0부터)가 들어오면, 끝난 수가 i-limit+1 이하인 동안 기준을
+    # 채운다. 끝나는 순서는 시작 순서와 다를 수 있다. 맞닿은 구간은 길이를 재기 전에 잇는다.
+    ends = sorted(map(itemgetter(2), runs))
     found: list[tuple[int, int, int]] = []
-    count = 0
-    since: int | None = None
-    peak = 0
-    for at, change in changes:
-        count += change
-        if since is None:
-            if count >= limit:
-                since, peak = at, count
-                if found and found[-1][1] == at:  # 끝나자마자 이어받았다.
-                    since, _, before = found.pop()
-                    peak = max(peak, before)
-        elif count < limit:
-            found.append((since, at, peak))
-            since = None
+    least = SHORTEST_CROWD.total_seconds()
+    since = until = peak = ended = 0
+    for i, (_, start, _, _) in enumerate(runs):
+        if i < limit - 1:
+            continue
+        end = ends[i - limit + 1]
+        if end <= start:
+            continue
+        while ends[ended] <= start:
+            ended += 1
+        count = i + 1 - ended
+        if not peak or start > until:
+            if until - since >= least:
+                found.append((since, until, peak))
+            since, peak = start, count
         elif count > peak:
             peak = count
-    least = SHORTEST_CROWD.total_seconds()
-    return [part for part in found if part[1] - part[0] >= least]
+        until = end
+    if until - since >= least:
+        found.append((since, until, peak))
+    return found
 
 
 class _Tally:
@@ -259,8 +263,16 @@ class _Tally:
         """한 묶음에서 많이 겹친 회차. ``days``에는 (수집, 며칠째)를 모은다."""
         wanted, first, last = self.wanted, self.table.first, self.table.last
         crowded: set[tuple[int, int]] = set()
+        # RunQueue.play가 시작 순서로 준다. 다음 구간까지 이어진 실행만 남긴다.
+        cursor = 0
+        part: list[Span] = []
         for since, until, peak in _crowds(runs, self.limit):
-            part = [run for run in runs if run[1] < until and run[2] > since]
+            part = [run for run in part if run[2] > since]
+            while cursor < len(runs) and runs[cursor][1] < until:
+                run = runs[cursor]
+                if run[2] > since:
+                    part.append(run)
+                cursor += 1
             for fire, began, finish, i in part:
                 if not wanted[i] or not first <= fire < last or (i, fire) in crowded:
                     continue
@@ -292,7 +304,7 @@ class _Tally:
         active: list[Span] = []
         first, last = self.table.first, self.table.last
         crowded: set[int] = set()
-        for since, until, peak in _crowds(runs, self.limit):
+        for since, until, peak in _crowds(ordered, self.limit):
             for fire, began, finish, _ in own:
                 if (
                     began >= until or finish <= since or not first <= fire < last
