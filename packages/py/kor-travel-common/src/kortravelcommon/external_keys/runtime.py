@@ -167,7 +167,7 @@ class PublicApiKeys:
 
     def authenticate(
         self, value: str | None, *, via: Via = "header", site: str | None = None,
-        scope: str = PUBLIC_READ, operation: str | None = None,
+        scope: str = PUBLIC_READ, operation: str | None = None, require_query_sites: bool = False,
     ) -> Caller:
         """키를 확인하고 호출 하나를 센다. DB를 읽지 않는다. 통과하지 못하면 :class:`ApiKeyRejected`.
 
@@ -175,7 +175,7 @@ class PublicApiKeys:
         훔친 사람을 막지 못한다. ``operation``은 경로 틀이며 사용량에 남는다.
         """
         try:
-            caller = self._check(value, via, site, scope, operation or _OTHER)
+            caller = self._check(value, via, site, scope, operation or _OTHER, require_query_sites)
         except ApiKeyRejected as rejected:
             self._results[rejected.reason] += 1
             raise
@@ -203,7 +203,8 @@ class PublicApiKeys:
         return ApiKeyRejected(reason)
 
     def _check(
-        self, value: str | None, via: Via, site: str | None, scope: str, operation: str
+        self, value: str | None, via: Via, site: str | None, scope: str, operation: str,
+        require_query_sites: bool,
     ) -> Caller:
         if not scope.startswith(EXTERNAL_SCOPE_PREFIX):
             raise ValueError("외부 키로 내부 권한을 확인할 수 없습니다")
@@ -215,12 +216,16 @@ class PublicApiKeys:
         digest = hash_public_api_key(value)
         key = now.by_digest.get(digest)
         if key is None and now.empty and digest in self._fallback:
+            if require_query_sites and via == "query":
+                raise ApiKeyRejected("query")
             return self._fallback_caller(scope)
         if key is None or key.caller is None or not hmac.compare_digest(digest, key.digest):
             raise ApiKeyRejected("invalid")
         moment = self._clock()
         if key.expires_at <= moment:
             raise ApiKeyRejected("expired")
+        if require_query_sites and via == "query" and not key.sites:
+            raise ApiKeyRejected("query")
         if key.sites is not None:
             if via == "query" and not key.sites:
                 raise ApiKeyRejected("query")
