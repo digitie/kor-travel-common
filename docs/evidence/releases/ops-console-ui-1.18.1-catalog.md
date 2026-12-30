@@ -1,6 +1,6 @@
 # UI·tokens·toast 1.18.1 후보 제작 기록
 
-[Common #378](https://github.com/digitie/kor-travel-common/pull/378)의 병합 커밋 `17529b833e11aad03f89ff1106f6f9a2638e4f06`에서 만들었다. [main 실행](https://github.com/digitie/kor-travel-common/actions/runs/52674210564)과 [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/52674210564/artifacts/18210281345)을 확인했다. 카탈로그는 앱 검증에 쓸 후보를 고정한다. 정식 태그와 운영 배포는 별도다.
+[Common #382](https://github.com/digitie/kor-travel-common/pull/382)의 병합 커밋 `dc906a64f1c22832e2639c882a563a2e117faf6c`에서 만들었다. [main 실행](https://github.com/digitie/kor-travel-common/actions/runs/52686460039)과 [CI 제작본](https://github.com/digitie/kor-travel-common/actions/runs/52686460039/artifacts/18214667506)을 확인했다. 카탈로그는 앱 검증에 쓸 후보를 고정한다. 정식 태그와 운영 배포는 별도다.
 
 | 파일 | 바이트 | SHA-256 |
 |---|---:|---|
