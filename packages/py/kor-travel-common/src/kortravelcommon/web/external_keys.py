@@ -64,13 +64,16 @@ class ExternalReadPolicy:
 
     service: _Service
     paths: frozenset[str]
+    header_read_posts: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.service not in _HEADERS:
             raise ValueError("알 수 없는 외부 키 서비스입니다.")
-        if isinstance(self.paths, str) or any(not path.startswith("/") for path in self.paths):
+        if any(isinstance(group, str) or any(not path.startswith("/") for path in group)
+               for group in (self.paths, self.header_read_posts)):
             raise ValueError("공개 읽기 경로는 /로 시작하는 경로 템플릿의 집합이어야 합니다.")
         object.__setattr__(self, "paths", frozenset(self.paths))
+        object.__setattr__(self, "header_read_posts", frozenset(self.header_read_posts))
 
     @property
     def header(self) -> str:
@@ -81,26 +84,34 @@ class ExternalReadPolicy:
         """인증 시도를 확인한다. 빈 값이나 중복도 시도에 포함한다."""
         return "key" in request.query_params or any(name in request.headers for name in _HEADERS[self.service])
 
-    def check(self, request: Request, keys: PublicApiKeys) -> Caller:
-        """허용한 읽기 한 건만 검증하고 기록한다. 실패하면 ApiKeyRejected를 던진다."""
-        path = route_template(request.scope)
-        if request.method not in {"GET", "HEAD"} or not path or path not in self.paths:
-            raise keys.reject("scope")
+    def credential(self, request: Request, keys: PublicApiKeys) -> tuple[Via, str]:
+        """한 곳의 값만 읽는다. 내부 키와 같은 헤더를 쓰는 앱도 인증 전 이 검사를 거친다."""
         headers = [value for name in _HEADERS[self.service] for value in request.headers.getlist(name)]
         query = request.query_params.getlist("key")
         if len(headers) + len(query) > 1:
             raise keys.reject("duplicate")
         if not headers and not query:
             raise keys.reject("missing")
-        if any(len(request.headers.getlist(name)) > 1 for name in ("origin", "referer")):
-            raise keys.reject("site")
         value = (headers or query)[0]
         if not value.strip():
             raise keys.reject("missing")
         if "," in value:
             raise keys.reject("duplicate")
+        return ("query" if query else "header"), value
+
+    def check(self, request: Request, keys: PublicApiKeys) -> Caller:
+        """외부 읽기 한 건만 기록한다. 명시한 본문 조회 POST도 헤더로만 허용한다."""
+        path = route_template(request.scope)
+        via, value = self.credential(request, keys)
+        if request.method == "POST" and path and path in self.header_read_posts:
+            if via != "header":
+                raise keys.reject("query")
+        elif request.method not in {"GET", "HEAD"} or not path or path not in self.paths:
+            raise keys.reject("scope")
+        if any(len(request.headers.getlist(name)) > 1 for name in ("origin", "referer")):
+            raise keys.reject("site")
         caller = keys.authenticate(
-            value, via="query" if query else "header", scope=PUBLIC_READ, operation=path,
+            value, via=via, scope=PUBLIC_READ, operation=path,
             site=request.headers.get("origin", request.headers.get("referer")),
             require_query_sites=True,
         )

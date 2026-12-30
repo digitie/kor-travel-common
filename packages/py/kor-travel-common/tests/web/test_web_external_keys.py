@@ -402,3 +402,23 @@ async def test_read_policy_never_promotes_an_old_server_key_to_browser(legacy):
         policy.check(Request({**scope, "headers": [], "query_string": f"key={KEY}".encode()}), keys)
     assert exc.value.reason == "query"
     policy.check(Request({**scope, "headers": [(b"x-ktg-api-key", KEY.encode())], "query_string": b""}), keys)
+
+
+@sync
+async def test_geo_post_read_requires_header_and_exact_route():
+    from kortravelcommon.external_keys.runtime import ApiKeyRejected
+    from kortravelcommon.web.external_keys import ExternalReadPolicy
+
+    keys = store(FakeDatabase(row(sites=[]), row(2, OTHER, sites=["https://map.example"])))
+    await keys.refresh()
+    policy = ExternalReadPolicy("geo", frozenset(), header_read_posts=frozenset({"/v2/search"}))
+    scope = {"type": "http", "method": "POST", "route": Route("/v2/search", lambda _: None)}
+    header = {"headers": [(b"x-ktg-api-key", KEY.encode())], "query_string": b""}
+    policy.check(Request({**scope, **header}), keys)
+    with pytest.raises(ApiKeyRejected) as exc:
+        policy.check(Request({**scope, "headers": [(b"origin", b"https://map.example")],
+                              "query_string": f"key={OTHER}".encode()}), keys)
+    assert exc.value.reason == "query"
+    with pytest.raises(ApiKeyRejected) as exc:
+        policy.check(Request({**scope, **header, "route": Route("/v2/write", lambda _: None)}), keys)
+    assert exc.value.reason == "scope"
