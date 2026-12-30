@@ -1,3 +1,9 @@
+## 2026-12-30 — 8개 앱 병합과 Common UI 1.18.0, Python 1.19.0 발행
+
+[앱별 커밋과 시험 결과](evidence/releases/common-118-consumers.md)를 확인했다. 패키지 제작 커밋은 `87faca4454f0f3561c6d56c869acbaf27477e60c`, 정책과 카탈로그는 `27b878aba72911037e67d093e4f17a7f1b2ff7be`다. [Forest 검사 승격](reviews/adversarial/2026-12-30-forest-gate.md)은 후속 채택부터 적용한다.
+
+다음에는 Forest의 새 정책 채택 로그에서 Python 잠금의 fail 모드를 확인하고, [남은 작업](tasks.md)의 운영 전환과 실기기 확인을 별도로 기록한다.
+
 ## 2026-12-30 — UI 1.18.0과 Python 1.19.0 후보 고정
 
 [#372](https://github.com/digitie/kor-travel-common/pull/372) 병합본의 [화면 패키지](evidence/releases/ops-console-ui-1.18.0-catalog.md)와 [Python 패키지](evidence/releases/py-1.19.0.md)를 별도 빌드와 대조했다. 앱마다 이번 정책 고정 커밋과 제작 커밋을 구분한다. [통합 지도](integration-map.md)에 12월 30일 전환과 [기존 명령](standards/frontend-libraries.md)을 안내했다. Geo와 Concierge에 발행 예정일을 알렸다.

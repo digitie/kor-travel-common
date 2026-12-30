@@ -47,3 +47,17 @@
 | `<app>.audit.json`, `<app>.patches.txt`, `<app>.patch-candidates.txt`, `<app>.providers.txt` | 잠금 파일 수, 추적 기준선·패치, provider 전체 SHA |
 
 원격 main 확인, 승인 핀 변경, GitHub Actions smoke 실행은 `NOT_RUN(로컬 감사 범위)`이다. [승인 목록](../../consumers.pins.json)은 Map·Weather·옛 Airport의 4개 역할을 담고 있다. 이 목록을 8개 앱 전체의 감사 시점으로 해석하지 않는다. 각 역할의 유효성 확인, 핀 갱신과 smoke 성공 URL은 외부 선행으로 남기고 종합 판정은 비웠다.
+
+## 4. 12월 30일 승인 핀 실측
+
+첫 감사 뒤에 권한과 버전을 다시 확인했다. [Map #1746](https://github.com/digitie/kor-travel-map/pull/1746)의 병합 커밋 `b7085e10d5ba6bb4567b712e076ab7ff693f1d3c`에 대해 승인된 map-tokens만 갱신했다. 다른 역할의 핀과 승인 범위는 유지한다.
+
+| 실행 | 관찰과 조치 |
+|---|---|
+| [최초](https://github.com/digitie/kor-travel-common/actions/runs/52664082470) | 루트 설치 후 하위 앱에서 잠금을 빼고 다시 풀자 TypeScript 6.0.3과 openapi-typescript의 5.x 요구가 충돌했다. 시험 핀을 `6bd8b92`에서 복원했다. |
+| [설치 수정](https://github.com/digitie/kor-travel-common/actions/runs/52664871637) | 루트 작업 공간에서 설치와 타입 검사가 통과했다. 정적 페이지 생성에 필요한 Map 주소가 없어 `d9726fd`에서 핀을 다시 복원했다. |
+| [최종](https://github.com/digitie/kor-travel-common/actions/runs/52665379219) | `6b85fd6`에서 세 주소는 Map CI와 같은 루프백을 사용했다. 공개한 tokens 1.18.0의 digest와 설치 경로에 해당하는 npm 무결성, 통합 지도 보관, 타입 검사, Webpack과 Turbopack 빌드가 통과했다. |
+
+독립 앱 잠금, 루트 자체, 루트 작업 공간, 서로 무관한 두 잠금, 다른 이름과 같은 버전의 다른 파일을 회귀 시험으로 구분했다. 설치 도구는 실행한 workflow 커밋에서 읽고, 승인과 패키지 검사는 지정한 Common 기준에서 읽는다. 로컬 빌드는 Next.js의 Geist Mono 글꼴 사본을 사용했다. Turbopack에서는 같은 파일을 임시 루프백 서버로 제공했다.
+
+후속은 [T-506](../tasks/T-506-quarterly-drift-audit.md)에서 관리한다. 이번 실측은 Map 토큰 1건이다. 다른 소비자의 설치본, 과거 우회 이력과 OpenAPI 예외 제거는 따로 확인한다.

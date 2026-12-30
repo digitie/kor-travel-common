@@ -1,6 +1,6 @@
-# T-515 kor-travel-forest를 공통 소비자로 등록
+# T-515 kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P2
 - Gate: 등록부 검사, forest CI, 다른 7개 소비자 회귀 없음
 - 선행: 없음
@@ -55,4 +55,23 @@ Forest `160c2db`의 검사와 매니페스트에 `kor-travel-forest`가 들어 �
 
 [Forest #62](https://github.com/digitie/kor-travel-forest/pull/62)의 관리자 시험, Common 검사와 사본 검사가 통과했다. 병합본 160c2db에서 ci.yml과 common-adoption.yml의 --repo, 잠금 파일의 repo는 kor-travel-forest이며 admin-nav.ts의 ADMIN_RAIL_SERVICE는 forest다. [UI 1.15.1](https://github.com/digitie/kor-travel-common/releases/tag/ui-v1.15.1)까지 이미 채택했다. 나머지 앱과 함께 [실제 설치본](../evidence/releases/common-117-consumers.md)을 검사했다. 게이트 강제 여부는 [T-502](T-502-gate-promotion-enforce-fail.md)에서 다룬다.
 
-위 자료로 등록과 이름 변경을 확인했다. 등록 이전과 이후에 나머지 일곱 앱의 검사와 화면이 같았는지는 당시 비교 기록으로 확인해야 한다. 현재 설치본의 대비 시험만으로 완료 처리하지 않는다.
+위 자료로 등록과 이름 변경을 확인했다. 기존 앱의 당시 CI와 당시 소프트웨어로 다시 구성한 [회귀 검증 기록](../evidence/releases/forest-registration.md)을 대조했다.
+
+
+## 종료 (2026-12-30)
+
+Forest의 등록과 이름 변경은 위의 Forest #62에서 확인했다. 이어서 기존 7개 서비스의 로그인과 메뉴에서 등록 전후에 차이가 생겼는지 두 방법으로 재현했다. 운영 데이터를 사용하지 않았다.
+
+| 조건 | Pinvi 저장소에서 가져온 패키지 | Forest 선택자 |
+|---|---|---|
+| A | [1.7.4](https://github.com/digitie/pinvi/commit/aefa4bac42479837379573cbea4f99f98bd47b9b) | 없음 |
+| B | [1.8.0 후보](https://github.com/digitie/pinvi/commit/49527c846307bfd01c40f067e4c243d8b2694cd7) | #64155f |
+| C | [1.8.1](https://github.com/digitie/pinvi/commit/179cf56811daf9fb30ce42e4b4d9ac9fb680b14c) | #2d5a08 |
+
+1. Map·Pinvi·Weather·Geo·Transport·Concierge·Manager의 입력 소스를 고정했다. 설치본 1.17.0에서 Forest 선택자만 바꾸는 비교와 각 시점의 로그인, 메뉴, 관리 셸 모듈을 넣는 비교를 따로 했다.
+2. Chromium과 Firefox에서 1440×900, 390×844, 한국어 밝은 테마를 사용했다. 로그인 초점과 오류, 메뉴 펼침과 접힘, 키보드 이동, 모바일 서랍을 포함한 14가지 상태를 앱마다 확인했다. A↔B, A↔C, B↔C 합계 1,176건에서 픽셀과 선택한 DOM 및 접근성 트리가 일치했다. 같은 조건에서 대조군인 Forest 레일은 배경색이 달라졌다.
+3. 같은 앱 소스와 세 버전표로 실행한 버전 보고서는 경로를 제외하고 일치했다. 기존 권장 버전·잠금·엔진 경고가 남아 있다. 이전 레일 검사의 문자열 판독 한계도 세 조건에 공통이다.
+
+### 검증 범위
+
+과거 모듈의 Firefox Transport에서 메뉴 접기 클릭이 일부 시도에 시간 초과해 Enter로 확인했다. 별도 로그인 실패·재시도 시험은 Map과 Transport에 최대 1단계 색 차이가 있었고 같은 입력의 재시험에서도 달라졌다. 키보드와 포인터의 모든 동작이나 운영 화면 전체가 동일하다는 결론은 내리지 않는다. 등록 자체에 따른 차이가 없다는 판정이며 경고를 실패로 승격할지는 T-502에서 추적한다.

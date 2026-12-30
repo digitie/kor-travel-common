@@ -4,6 +4,7 @@
 - 우선순위: P2
 - Gate: 문서 검증
 - 선행: T-012
+- 외부 선행: 나머지 소비자의 설치본 변경 및 과거 우회 이력 대조
 
 ## 목표
 
@@ -103,7 +104,7 @@ python3 -B -X utf8 tools/validate_plan.py
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
   - [ ] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-geo/actions/runs/52654866477/job/162948778460)에서 잠금 3개를 확인했다.
 - pinvi
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] `docs/api/common.md` §4.2와 `bbox` 설명의 `lng`를 `lon`으로 고친다. 매개변수의 이름과 순서는 바꾸지 않는다(M6).
@@ -112,7 +113,7 @@ python3 -B -X utf8 tools/validate_plan.py
 - concierge
   - [ ] 요청 본문과 장소 검색 응답의 좌표 이름을 화면과 함께 `lon`/`lat`로 바꾼다(M6).
   - [ ] `/version`을 더한다(M5).
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-concierge/actions/runs/52654869878/job/162948788348)에서 잠금 8개를 확인했다.
 - ktdm
   - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] 응답의 시각에 UTC 표시를 붙이고 화면의 해석을 함께 확인한다(M7).
@@ -131,4 +132,16 @@ python3 -B -X utf8 tools/validate_plan.py
   - [ ] 관리 헤더를 `X-<AppId>-<Purpose>` 형식으로 받는다. 두 이름을 함께 받는 기간을 둔다(M8.1).
   - [ ] `/readyz`를 더한다(M5).
   - [ ] 산출물의 직렬화를 규약에 맞춘다(M1).
-  - [ ] CI에 공용 채택 검사를 붙인다.
+  - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-weather/actions/runs/52654867727/job/162948782178)에서 잠금 3개를 확인했다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+T-012 원격 검증 대기는 해소됐다. #372 [Linux](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170884)·[Windows](https://github.com/digitie/kor-travel-common/actions/runs/52642955045/job/162909170899)와 로컬 지도·문서 검사를 확인했다. 첫 감사는 8앱 7축을 기록했다. 승인 핀은 그대로이고 consumer-smoke 실행은 0건이다. 로컬 1.18.0 후보의 tokens 검사는 통과했고 UI 두 역할은 repository 누락으로 거부됐다. 산출물 재검증, 역할과 SHA 승인, 변경 후 성공 URL과 지도 artifact가 남았다. 실패 시 원인을 기록하고 변경한 핀을 복원한다. Geo의 /v1/healthz 호출자 이전도 유지한다.
+
+## 2026-12-30 통합 검증
+
+[카탈로그 #376](https://github.com/digitie/kor-travel-common/pull/376)에 고정한 앱 PR 8개를 대조했다. 잠금 범위 27개, 프론트엔드 11개, 매니페스트 8개를 확인했다. 권장 차이 141건이며 버전 검사 차단과 엔진 미확인은 0건이다. OpenAPI 예외 31건의 검토일은 2027년 3월 31일 7건, 6월 25일 24건이다. 제공처 22종 가운데 knps·krforest·khoa의 SHA 차이는 계속 추적한다.
+
+## 소비 앱에서 발행 파일 확인
+
+[승인 핀 원복과 재검증](../reports/drift-audit-2026-Q4.md#4-12월-30일-승인-핀-실측)에서 Map tokens 1.18.0으로 최초 원격 검증을 통과했다. 세 서비스의 채택 검사도 이미 적용된 것을 확인했다. 미실행 축은 외부 선행으로 남긴다.

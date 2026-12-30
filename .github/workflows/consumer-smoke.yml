@@ -44,6 +44,16 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # common-ref는 설치 도구를 추가하기 전의 카탈로그도 가리킬 수 있다.
+      - name: 실행한 workflow와 같은 커밋에서 설치 도구 읽기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .smoke-runner
+          sparse-checkout: tools/install_smoke_asset.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Python 설치
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -145,6 +155,7 @@ jobs:
 
       - name: 소비자 npm 설치·type-check·Next 빌드
         env:
+          SMOKE_ROLE: ${{ inputs.role }}
           SOURCE_PATH: ${{ steps.pin.outputs.path }}
           ASSET_PACKAGE: ${{ steps.pin.outputs.package }}
           NPM_CONFIG_AUDIT: 'false'
@@ -158,21 +169,19 @@ jobs:
           esac
           source_dir="$GITHUB_WORKSPACE/consumer/$SOURCE_PATH"
           test -d "$source_dir"
-          if [[ -f "$GITHUB_WORKSPACE/consumer/package-lock.json" ]]; then
-            npm ci --ignore-scripts --engine-strict --no-audit --no-fund --prefix "$GITHUB_WORKSPACE/consumer"
-          elif [[ -f "$source_dir/package-lock.json" ]]; then
-            npm ci --ignore-scripts --engine-strict --no-audit --no-fund --prefix "$source_dir"
-          else
-            echo 'npm ci 대상 package-lock.json이 없습니다' >&2
-            exit 2
-          fi
-          npm install --ignore-scripts --engine-strict --no-audit --no-fund --package-lock=false --no-save \
-            --prefix "$source_dir" "$GITHUB_WORKSPACE/candidate.tgz"
-          test "$(node -p "require('$source_dir/node_modules/$ASSET_PACKAGE/package.json').name")" = "$ASSET_PACKAGE"
+          node .smoke-runner/tools/install_smoke_asset.mjs "$GITHUB_WORKSPACE/consumer" "$SOURCE_PATH" "$ASSET_PACKAGE" "$GITHUB_WORKSPACE/candidate.tgz"
           {
             printf 'Node.js: `%s`\n' "$(node --version)"
             printf 'npm: `%s`\n' "$(npm --version)"
           } >> "$GITHUB_STEP_SUMMARY"
+          # Map CI의 정적 렌더링용 주소만 사용한다. 운영 API에 연결하지 않는다.
+          case "$SMOKE_ROLE" in
+            map-tokens|map-ui)
+              export NEXT_PUBLIC_KOR_TRAVEL_MAP_API=http://127.0.0.1:8087
+              export NEXT_PUBLIC_KOR_TRAVEL_MAP_DAGSTER_URL=http://127.0.0.1:12302
+              export NEXT_PUBLIC_KOR_TRAVEL_GEO_BASE_URL=http://127.0.0.1:12201
+              ;;
+          esac
           npm run type-check --prefix "$source_dir"
           npm run build --prefix "$source_dir" -- --webpack
           npm run build --prefix "$source_dir" -- --turbopack

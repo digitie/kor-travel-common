@@ -7,7 +7,7 @@
 
 ## 배경
 
-소유자는 모든 프로젝트를 3.12로 통일한 뒤 3.14로 옮기기로 했다(2026-12-22). 3.12 통일은 #308과 weather #424로 끝났다. 서버의 시스템 Python을 그대로 쓰는 Manager는 이미 3.14다(#758). 아래는 이전 전에 정적 검색과 일부 시험으로 찾은 목록이고, 앱 전체 시험을 3.14로 돌린 결과는 아니다. 외부 패키지는 고정한 버전 230여 개가 모두 3.14 휠이 있거나 순수 Python이다(2026-12-22 PyPI 기준).
+소유자는 모든 프로젝트를 3.12로 통일한 뒤 3.14로 옮기기로 했다(2026-12-22). 3.12 통일은 #308과 weather #424로 끝났다. Manager 백엔드는 서버의 시스템 Python 3.14를 사용했고, [#758](https://github.com/digitie/kor-travel-docker-manager/pull/758)에서 CI와 의존성 선언을 이에 맞췄다. 아래는 이전 전에 정적 검색과 일부 시험으로 찾은 목록이고, 앱 전체 시험을 3.14로 돌린 결과는 아니다. 외부 패키지는 고정한 버전 230여 개가 모두 3.14 휠이 있거나 순수 Python이다(2026-12-22 PyPI 기준).
 
 ## 바꿀 곳
 
@@ -43,3 +43,11 @@
 ## 2026-12-30 후속 근거
 
 [소비 앱 검증](../evidence/releases/common-117-consumers.md)에서 Python 3.12 설치 시험과 3.14 소스 시험을 구분했다. 최소 지원 버전을 변경하지 않았다.
+
+## 2026-12-30 추가 확인 (PR #377)
+
+이전 확인에서 [Common #328](https://github.com/digitie/kor-travel-common/pull/328), Map #1731, Pinvi #971, Manager [#758](https://github.com/digitie/kor-travel-docker-manager/pull/758), Geo #734, Transport #477, Weather #428, Concierge #373, Forest #55가 병합됐고 해당 head의 CI가 모두 성공했다. 당시 조회한 필수 검사에 3.13 이하 이름은 없었다. Concierge는 양쪽 1,518건으로 같았고 Manager는 기존 3.11 대비 시험 48건 추가를 설명했다.
+
+- **앱 실행 환경.** Manager의 공유 Dagster host 이미지를 3.14로 올린 PR은 [#785](https://github.com/digitie/kor-travel-docker-manager/pull/785)다. [8개 앱의 PR별 확인 커밋](../standards/container-base-images.md#81-현황표)에서 Python을 사용하는 Dockerfile 11개가 모두 같은 3.14 베이스를 지정한다. [T-510의 원문 대조](T-510-container-base-image-uniformity.md#최근-채택-digest)에서 이 index와 Linux amd64·arm64 자식 manifest를 확인했다.
+- **공용 패키지 호환성.** [Common 1.19.0의 배포 선언](../../packages/py/kor-travel-common/pyproject.toml)은 `requires-python = ">=3.12"`와 Ruff `target-version = "py312"`를 유지한다. Common의 CI와 앱 이미지가 3.14여도 패키지의 최소 지원 버전은 3.12다.
+- **남은 확인.** 나머지 앱의 전체 시험 수 차이와 이유, 실제 제작 이미지의 Python 버전과 기동 결과, 앱별 Ruff·mypy 유효 설정은 별도로 확인한다.

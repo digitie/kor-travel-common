@@ -1,6 +1,6 @@
-# T-481a weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체
+# T-481a weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P3
 - Gate: 소비자 CI(python)
 - 선행: T-313
@@ -48,8 +48,8 @@ packages/kor-travel-weather-dagster/tests/**
 ## 수용 기준
 
 - [x] 저장소에 `_record_collection_outcome` 정의가 0개다(grep).
-- [ ] `python` job이 통과하고 Dagster 패키지 시험 수가 로컬 함수 시험을 뺀 만큼만 준다.
-- [ ] 핀 커밋이 세 `pyproject.toml` 자리와 `uv.lock`에서 같다.
+- [x] `python` job이 통과하고 Dagster 패키지 시험 수가 로컬 함수 시험을 뺀 만큼만 준다.
+- [x] 핀 커밋이 세 `pyproject.toml` 자리와 `uv.lock`에서 같다.
 - [x] 회수 sensor 시험(`sync_recovery` 관련)이 새 핀에서 통과한다.
 
 ## 검증 명령
@@ -74,3 +74,7 @@ uv sync --locked && uv run pytest -q packages/kor-travel-weather-dagster
 ## 2026-12-30 검증 범위
 
 결과 태그 공용 함수 위임을 확인했다. 개발본의 루트 두 곳, Dagster 패키지 한 곳과 uv.lock은 같은 커밋이다. 잠금 환경과 1.18.0 wheel에서 회수 및 태그 관련 54건이 각각 통과했다. Dagster 전체 560건은 wheel에서 통과했다. Weather 전체 3,999건은 수집 목록을 대조한 수다. 앱의 최종 Python CI를 확인한 뒤 판정한다.
+
+## 종료 (2026-12-30)
+
+[weather #440](https://github.com/digitie/kor-travel-weather/pull/440)의 `b76b303506277274a0b7dc4734746bee66159704`에서 어댑터 계약과 공통 태그 순위 검사를 반영했다. 세 선언과 잠금 파일의 제작 커밋을 대조했다. 격리 PostgreSQL과 Python 1.19.0 wheel에서 Dagster 560건이 모두 통과했고 수집된 시험 ID와 순서는 이관 전후 동일하다. 기존 복제 함수는 이미 없어 시험을 삭제하지 않았다. 분할된 Python CI와 최종 gate가 통과했다.

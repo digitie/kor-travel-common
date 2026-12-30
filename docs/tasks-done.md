@@ -6,6 +6,17 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | DONE | P2 | 관리 셸 역할 형식 오류 보고기 공용화 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-025](tasks/T-025-decouple-embedded-policy.md) | DONE | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 — 완료 (2026-12-30, PR #377) | T-023, T-024 |
+| [T-437](tasks/T-437-transport-ui-reexport-shims.md) | DONE | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-507](tasks/T-507-reevaluate-publishing-and-baselines.md) | DONE | P3 | 재평가: Renovate·Vitest 5·Node 24/26·react-table 9·lucide 1.x·mypy 2·TS 7 → `versions.json` 갱신 — 완료 (2026-12-30, PR #377) | T-005 |
+| [T-418](tasks/T-418-map-ui-reexport-shims.md) | DONE | P3 | map: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-510](tasks/T-510-container-base-image-uniformity.md) | DONE | P3 | 전 프로젝트 컨테이너 베이스 이미지 통일 권장안 — 조사·권장·도입 순서 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-505](tasks/T-505-shared-library-marker-palette-request.md) | DONE | P3 | 마커 색(P-01~P-16)의 정본 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-481a](tasks/T-481a-weather-collection-outcome.md) | DONE | P3 | weather-dagster: 로컬 수집 결과 tag 함수를 공통 구현으로 교체 — 완료 (2026-12-30, PR #377) | T-313 |
+| [T-468](tasks/T-468-weather-ui-reexport-shims.md) | DONE | P3 | weather-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-528](tasks/T-528-sensor-collections.md) | DONE | P2 | 감지기로 도는 수집을 수집 화면에 보이기 — 완료 (2026-12-30, PR #377) | 없음 |
+| [T-515](tasks/T-515-forest-consumer.md) | DONE | P2 | kor-travel-forest를 공통 소비자로 등록 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-535](tasks/T-535-next-ui.md) | DONE | P2 | UI 1.16 — 종료: 1.17.0 후보에 통합 (2026-12-30, PR #372) | 없음 |
 | [T-314](tasks/T-314-reconciliation-sensor-consumer-cursor.md) | DONE | P3 | 회수 sensor의 선택형 소비자 cursor와 정체 시계 전달 — 완료 (2026-12-30, PR #372) | 없음 |
 | [T-509](tasks/T-509-prometheus-alerts-map-transport-concierge.md) | DONE | P2 | Map·transport·concierge Prometheus 경보 — common 공용 도구와 앱별 인계 — 완료 (2026-12-30, PR #372) | 없음 |

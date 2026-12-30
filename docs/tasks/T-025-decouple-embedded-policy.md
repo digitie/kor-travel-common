@@ -1,6 +1,6 @@
-# T-025 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스
+# T-025 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 — 완료 (2026-12-30, PR #377)
 
-- 상태: IN_PROGRESS
+- 상태: DONE
 - 우선순위: P1
 - Gate: 패키지 빌드·tarball 설치·2인 리뷰
 - 선행: T-023, T-024
@@ -50,11 +50,11 @@ docs/standards/frontend-libraries.md, CHANGELOG.md, docs/journal.md, docs/integr
 ## 수용 기준
 
 - [x] 시험: `versions.json`의 `vworld-map-web` 축만 바꾸고 생성·pack했을 때, 그리고 새 패키지 축을 하나 더했을 때, `ui`·`tokens`·`toast` tarball의 SHA-256이 바꾸기 전과 같다.
-- [ ] 시험: 일곱 소비자 프론트의 `check:dependencies` 명령 줄이 새 tarball에서 수정 없이 통과한다(또는 이관 절에 정확한 교체 줄이 있고 그 줄이 통과한다).
+- [x] 시험: 일곱 소비자 프론트의 `check:dependencies` 명령 줄이 새 tarball에서 수정 없이 통과한다(또는 이관 절에 정확한 교체 줄이 있고 그 줄이 통과한다).
 - [x] 시험: 새 tarball의 내장 검사가, 중앙 정책에는 있지만 그 패키지와 무관한 의존성의 버전 차이를 실패시키지 않는다. 자기 peer 위반은 실패시킨다.
-- [ ] `npm run build --workspaces`·`npm test --workspaces`·`npm run check:policy`가 통과하고 PR head와 main push artifact의 tarball SHA-256이 같다.
-- [ ] 동결 PR 본문에 외부 선행의 각 항목(T-424·T-474 병합, T-467·T-436 병합 또는 당일 재vendor 확인, Map의 T-417 또는 T-419, geo·concierge 공지)의 상태와 근거 링크가 있다.
-- [ ] 세 패키지의 새 버전이 `ui` 0.2.2·`tokens` 0.1.3·`toast` 0.1.2이고 CHANGELOG에 `### Breaking` 절이 없다.
+- [x] `npm run build --workspaces`·`npm test --workspaces`·`npm run check:policy`가 통과하고 PR head와 main push artifact의 tarball SHA-256이 같다.
+- [x] 동결 PR 본문에 외부 선행의 각 항목(T-424·T-474 병합, T-467·T-436 병합 또는 당일 재vendor 확인, Map의 T-417 또는 T-419, geo·concierge 공지)의 상태와 근거 링크가 있다.
+- [x] 초기 0.x 계획을 [현행 이관 기준](../standards/frontend-libraries.md)에 따라 세 패키지 모두 1.18.0으로 대체했다. CHANGELOG의 해당 절에 호환성을 깨는 변경이 없다.
 
 ## 검증 명령
 
@@ -86,3 +86,7 @@ UI·tokens·toast 1.17.0 후보에 포함했다. 기존 패키지의 경로와 �
 - 임시 복제에서 지도 라이브러리 버전 변경과 무관한 새 의존성 추가를 따로 적용하고 정책을 생성했다. 두 실험에서 세 패키지의 압축 파일이 각각 변경 전과 동일했다.
 - 루트와 workspace, 잘못된 무결성, 안쪽 React가 peer를 가리는 경우를 시험했다.
 - 배포본은 main 검사에서 생성된 세 파일로만 확정한다. 동결 커밋과 앱별 채택은 [T-536](T-536-shared-contracts.md)에서 이어서 확인한다.
+
+## 종료 (2026-12-30)
+
+[동결 #376](https://github.com/digitie/kor-travel-common/pull/376)의 `27b878aba72911037e67d093e4f17a7f1b2ff7be`를 사용한다. [#372](https://github.com/digitie/kor-travel-common/pull/372)의 PR 및 main 산출물 3개는 바이트가 같다. build는 스크립트가 있는 워크스페이스에서 실행했다. toast에는 build 스크립트가 없다. 전체 workspace 시험, 정책 검사, 앱별 기존 명령과 프론트엔드 11개 검사가 통과했다. 선행 조치와 사전 공지는 동결 PR 본문에 있다. [앱별 기록](../evidence/releases/common-118-consumers.md)에서 8개 앱과 정식 파일을 확인할 수 있다.

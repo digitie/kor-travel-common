@@ -53,12 +53,13 @@
 
 | 키 | 권장 이미지 | 쓰는 단계 | 근거 요약 |
 |---|---|---|---|
-| `python-runtime` | `python:3.12-slim-trixie@sha256:<multi-arch index digest>` | Python 이미지의 builder·runtime **둘 다** | slim + 다단계로 full 이미지를 대신한다. trixie는 GDAL 3.10(geo `gdal>=3.8` 충족) |
+| `python-runtime` | `python:3.14-slim-trixie@sha256:<multi-arch index digest>` | Python 이미지의 builder·runtime **둘 다** | slim + 다단계로 full 이미지를 대신한다. trixie는 GDAL 3.10(geo `gdal>=3.8` 충족) |
 | `node-runtime` | `node:26.15.1-trixie-slim@sha256:<multi-arch index digest>` | Node 이미지 전 단계 | Python과 같은 Debian 릴리스·glibc. native npm 모듈 호환 위험이 가장 낮다 |
 | `nginx` | `nginx:<안정 줄>-alpine@sha256:<multi-arch index digest>` | gateway | Debian 패키지 모듈이 필요한 곳(PinVi geoip2)만 Debian 패키지 조합(§10 예외 기록) |
 | `uv` | `ghcr.io/astral-sh/uv:0.14.0@sha256:63f07325…` | 복사 전용 단계 | 전체 값은 [T-510](../tasks/T-510-container-base-image-uniformity.md)에 있다. tag만 쓰지 않는다 |
 
-- Python은 전 저장소가 **3.12**로 맞춘 뒤 3.14로 함께 옮긴다(소유자 결정 2026-12-22). 공유 Dagster host가 serve하는 code server 줄, PinVi·Manager 해시 잠금, geo GDAL 바인딩 ABI가 함께 움직인다. 옮기기 전에 확인할 것은 [T-507](../tasks/T-507-reevaluate-publishing-and-baselines.md)에 있다.
+- 2026-12-30 현재 8개 소비 저장소의 Python 이미지가 같은 3.14 베이스를 쓴다. [T-510의 채택 기록](../tasks/T-510-container-base-image-uniformity.md#최근-채택-digest)에 전체 index digest와 플랫폼별 확인 결과가 있다. Common Python 패키지의 최소 지원 버전은 3.12다([T-519](../tasks/T-519-python-314.md)).
+- `versions.json`의 `axes.python-image`에는 이전 권장값 `3.12-slim`이 남아 있다. 이 항목은 `checked: false`이며 앱의 베이스 버전을 강제하지 않는다.
 - Node는 전 저장소가 같은 정확 버전을 쓴다(ADR-018). 값의 정본은 `versions.json`이다.
 - nginx 게이트웨이는 1.30-alpine을 채택했다. 안정 줄을 갱신할 때 §4.3의 표도 갱신한다.
 - digest 값 자체는 이 문서에 고정하지 않는다(§4).
@@ -68,7 +69,7 @@
 ### 4.1 핀 형식
 
 - `FROM <image>:<tag>@sha256:<digest>` — tag와 digest를 함께 적는다(CI-35). tag 없는 digest(`python@sha256:…`)는 어떤 줄을 의도했는지 읽을 수 없어 권장하지 않는다.
-- tag에 **배포판을 적는다**: `3.12-slim-trixie`, `26.15.1-trixie-slim`. 기본 tag(`3.12-slim`)는 다음 Debian 릴리스(forky) 때 뜻이 바뀐다. digest가 이미 고정하지만, 갱신 때 사람이 고르는 tag도 고정해 두면 실수로 배포판을 건너뛰지 않는다.
+- tag에 **배포판을 적는다**. 예를 들어 `3.14-slim-trixie`와 `26.15.1-trixie-slim`을 쓴다. `3.14-slim`처럼 배포판을 생략하면 나중에 digest를 갱신할 때 의도치 않게 Debian 릴리스까지 바뀔 수 있다.
 - 한 Dockerfile의 builder·runtime 단계는 **같은 digest**를 쓴다(geo dagster `tests/test_image_constraints.py`가 선례). 같은 저장소의 여러 이미지도 같은 digest를 쓰면 레이어를 공유한다.
 - ARG로 베이스를 넘기는 경우에도 기본값에 전체 `tag@digest`를 둔다.
 
@@ -77,7 +78,7 @@
 1. **multi-arch index(manifest list) digest**를 고른다. 단일 platform manifest digest를 적으면 다른 arch 빌드가 실패하거나 엉뚱한 arch를 받는다.
 
    ```bash
-   docker buildx imagetools inspect python:3.12-slim-trixie
+   docker buildx imagetools inspect python:3.14-slim-trixie
    # 맨 위 "Digest:"가 index digest다. Manifests 목록에 linux/amd64와 linux/arm64가 둘 다 있는지 확인한다.
    ```
 
@@ -96,7 +97,7 @@
 
 ### 5.1 Python: `slim-trixie`
 
-- **slim**: full 이미지(`python:3.12-trixie`)는 컴파일러·헤더·각종 개발 패키지를 담아 크고, 그 위에 빌드 도구를 더 설치하면 런타임에 남는다. slim + builder 단계에서 필요한 것만 설치하는 편이 작고 공격면이 좁다.
+- **slim**: full 이미지(`python:3.14-trixie`)는 컴파일러·헤더·각종 개발 패키지를 담아 크고, 그 위에 빌드 도구를 더 설치하면 런타임에 남는다. slim + builder 단계에서 필요한 것만 설치하는 편이 작고 공격면이 좁다.
 - **trixie**: geo의 GDAL 하한 `gdal>=3.8`을 배포판 GDAL이 정한다. trixie는 3.10.3(geo ADR-070 D7·arm64 빌드로 확인), bookworm은 3.6 계열이라 하한을 못 넘는다. 이미 Python 이미지 대부분이 trixie다.
 - **alpine을 권하지 않는 이유**: musl에서는 manylinux wheel을 쓰지 못해 QEMU에서 소스 빌드가 늘고, GDAL·psycopg 등 native 의존의 호환 위험이 크다.
 
@@ -255,7 +256,22 @@ QEMU에서 호스트 CPU 수를 읽는 도구는 builder의 CPU·메모리 예�
 
 ### 8.1 현황표
 
-2026-12-21에 아래 main의 운영 Dockerfile과 Manager의 gateway 선언을 대조했다. 7개 저장소가 Python 베이스를 공유한다. Node를 쓰는 6곳도 같은 베이스를 고정했다. [채택한 digest](../tasks/T-510-container-base-image-uniformity.md)에 전체 값과 플랫폼 확인 결과가 있다. 이전 조사와 초기 작업 순서는 [T-510](../tasks/T-510-container-base-image-uniformity.md)에 보존한다.
+**2026-12-30 Python 베이스 확인.** 아래 8개 PR의 head에서 Dockerfile 11개와 Python `FROM` 17곳을 대조했다. 17곳 모두 `python:3.14-slim-trixie`의 동일한 [index digest](../tasks/T-510-container-base-image-uniformity.md#최근-채택-digest)를 지정한다. 전환 PR과 이번에 확인한 소스를 구분했다.
+
+| 저장소 | 3.14 이미지 전환 PR | 확인한 PR과 head | Python 베이스를 쓰는 파일 |
+|---|---|---|---|
+| Concierge | [#373](https://github.com/digitie/kor-travel-concierge/pull/373) | [#381](https://github.com/digitie/kor-travel-concierge/pull/381) `4386f1a2312d` | [`Dockerfile.python`](https://github.com/digitie/kor-travel-concierge/blob/4386f1a2312d3dc5e164761f2422313fab4b20d8/Dockerfile.python#L4) |
+| Manager | [#785](https://github.com/digitie/kor-travel-docker-manager/pull/785) | [#795](https://github.com/digitie/kor-travel-docker-manager/pull/795) `e133993b1d6d` | [`docker/dagster-host/Dockerfile`](https://github.com/digitie/kor-travel-docker-manager/blob/e133993b1d6d57f80543ae59fb4de509bafd30a8/docker/dagster-host/Dockerfile#L12) |
+| Forest | [#55](https://github.com/digitie/kor-travel-forest/pull/55) | [#63](https://github.com/digitie/kor-travel-forest/pull/63) `f4b2fa320836` | [`backend/Dockerfile`](https://github.com/digitie/kor-travel-forest/blob/f4b2fa320836cde5533e06583c48332d6757e343/backend/Dockerfile#L7) |
+| Geo | [#734](https://github.com/digitie/kor-travel-geo/pull/734) | [#745](https://github.com/digitie/kor-travel-geo/pull/745) `f5eed3263058` | [`docker/api.Dockerfile`](https://github.com/digitie/kor-travel-geo/blob/f5eed3263058dfa848738e2544976fad705ef902/docker/api.Dockerfile#L1) · [`kor-travel-geo-dagster/docker/dagster.Dockerfile`](https://github.com/digitie/kor-travel-geo/blob/f5eed3263058dfa848738e2544976fad705ef902/kor-travel-geo-dagster/docker/dagster.Dockerfile#L30) |
+| Map | [#1731](https://github.com/digitie/kor-travel-map/pull/1731) | [#1746](https://github.com/digitie/kor-travel-map/pull/1746) `681e5b3ffaf3` | [`docker/api.Dockerfile`](https://github.com/digitie/kor-travel-map/blob/681e5b3ffaf3d83c0a004cd94018679b833e5457/docker/api.Dockerfile#L4) · [`docker/dagster.Dockerfile`](https://github.com/digitie/kor-travel-map/blob/681e5b3ffaf3d83c0a004cd94018679b833e5457/docker/dagster.Dockerfile#L1) |
+| Pinvi | [#971](https://github.com/digitie/pinvi/pull/971) | [#1003](https://github.com/digitie/pinvi/pull/1003) `807489cf3f47` | [`apps/api/Dockerfile`](https://github.com/digitie/pinvi/blob/807489cf3f471024418ad5b03ced058f77339782/apps/api/Dockerfile#L8) · [`apps/etl/Dockerfile`](https://github.com/digitie/pinvi/blob/807489cf3f471024418ad5b03ced058f77339782/apps/etl/Dockerfile#L9) |
+| Transport | [#477](https://github.com/digitie/kor-travel-transport/pull/477) | [#491](https://github.com/digitie/kor-travel-transport/pull/491) `3e9504f0c1d1` | [`backend/Dockerfile`](https://github.com/digitie/kor-travel-transport/blob/3e9504f0c1d12cfb8272b7da3045db30872d742d/backend/Dockerfile#L30) |
+| Weather | [#428](https://github.com/digitie/kor-travel-weather/pull/428) | [#440](https://github.com/digitie/kor-travel-weather/pull/440) `8c41e169452e` | [`deploy/Dockerfile.python`](https://github.com/digitie/kor-travel-weather/blob/8c41e169452e785574f868eda0ee2b06c69000a0/deploy/Dockerfile.python#L4) |
+
+Manager의 [#758](https://github.com/digitie/kor-travel-docker-manager/pull/758)은 백엔드 검사와 의존성 선언을 서버의 시스템 Python 3.14에 맞췄다. 위 표의 [#785](https://github.com/digitie/kor-travel-docker-manager/pull/785)는 별도로 빌드하는 공유 Dagster host 이미지의 전환이다. 각 서비스의 실제 제작·기동·배포는 §8.2에 따라 따로 판정한다.
+
+**2026-12-21 채택 기록.** 아래 커밋에서 각 저장소 main의 운영 Dockerfile과 Manager의 gateway 선언을 대조했다. 7개 저장소가 Python 3.12 베이스를 공유했고 Node를 쓰는 6곳도 같은 Node 베이스를 고정했다. [T-510](../tasks/T-510-container-base-image-uniformity.md)에 당시 핀과 초기 조사·도입 순서를 보존한다.
 
 | 저장소와 확인 커밋 | 채택 PR | 확인한 범위 | 다음 변경에서 지킬 점 |
 |---|---|---|---|
@@ -331,8 +347,9 @@ common 쪽 예외 레지스트리·만료일은 두지 않는다(강제가 아�
 **Q. 왜 alpine이 아니라 trixie-slim인가?**
 Python과 같은 Debian·glibc라 native 모듈 호환 위험과 apt·CVE 추적이 하나로 준다(§5.2). gateway nginx는 alpine을 권장한다(§5.3).
 
-**Q. Python 3.14로 같이 올리나?**
-아니다. 먼저 전 저장소를 3.12로 맞춘 뒤 함께 옮긴다(소유자 결정, 2026-12-22). 공유 Dagster host·해시 잠금·GDAL ABI가 함께 움직여 전 저장소 동시 상향이 필요한 별도 작업이다.
+**Q. 앱 이미지가 3.14면 Common 패키지도 3.14부터 설치할 수 있나?**
+
+Common 1.19.0의 `requires-python`은 `>=3.12`다. 2026-12-22에 정한 순서대로 3.12 통일을 거쳐 앱과 공유 Dagster host의 컨테이너 정의를 3.14로 올렸다. 패키지 최소 버전을 변경하려면 3.12 소비자의 호환성을 별도로 검토한다.
 
 **Q. n150 전용 앱(Map·PinVi·concierge)도 할 이유가 있나?**
 QEMU 이득은 없지만 Debian 릴리스·CVE 추적 통일, tag 없는 digest·tag만 핀 정리, non-root·런타임 축소 이득이 있다. 순서상 뒤에 둔다.

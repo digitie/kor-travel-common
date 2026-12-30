@@ -1,6 +1,11 @@
-## UI · tokens · toast 1.18.0 · Python 1.19.0 후보
+## 다음 적용
 
-직전 정식 버전은 화면 1.15.1, Python 1.17.0이다. 중간 후보는 통합해 발행한다.
+- Forest의 Python 의존성 위반을 경고에서 실패로 올린다. 앱에서 새 정책 커밋을 채택하는 날부터 적용한다. [승격 근거](docs/tasks/T-502-gate-promotion-enforce-fail.md#승격-기록)
+- 관리 메뉴의 별칭과 분기별 설정을 검사한다. [버전 재평가](docs/reviews/adversarial/2026-12-30-version-audit.md) 후 여섯 도구의 권장값과 호환 하한을 고정된 시험값과 대조한다. 권장값 자체는 유지한다.
+
+## UI · tokens · toast 1.18.0 · Python 1.19.0
+
+직전 정식 버전은 화면 1.15.1, Python 1.17.0이다. 중간 후보를 통합해 [네 묶음을 발행했다](docs/evidence/releases/common-118-consumers.md).
 
 - 저장된 첫 실패 시각을 달력으로 표시할 수 없는 경우에도 정체 경보를 전송한다. 첫 실패 시각과 경과 시간은 unknown으로 표시한다.
 
@@ -14,7 +19,7 @@
 
 ### 1.18.0 이관
 
-[앱별 검사 명령과 이관 순서](docs/standards/frontend-libraries.md)를 따른다. 세 패키지의 버전과 앱의 잠금 파일을 함께 갱신한다. 정책 검사기는 카탈로그 병합 커밋에 고정한다.
+[앱별 검사 명령과 이관 순서](docs/standards/frontend-libraries.md)를 따른다. 세 패키지 중 해당 앱이 쓰는 패키지의 버전과 잠금 파일을 함께 갱신한다. 정책 검사기는 카탈로그 병합 커밋에 고정한다.
 
 ## UI · tokens · toast 1.16.0
 
