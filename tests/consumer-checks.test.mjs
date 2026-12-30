@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -137,4 +139,95 @@ test("관리자 로그인 페이지의 값 가져오기만 공용 폼으로 인�
       assert.deepEqual(checkAdminSources(options), ["필수 공통 소비 또는 폼/상태 사용 누락: @kor-travel/ui/login-form"]);
     }
   }
+});
+
+const railChecker = fileURLToPath(new URL("../tools/check_admin_rail.mjs", import.meta.url));
+const shellImport = 'import { AdminShell as Shell } from "@kor-travel/ui/admin-shell";';
+
+function checkRail(t, samples, modules = {}) {
+  const [root] = fixture(t).roots;
+  for (const [name, content] of Object.entries({ ...samples, ...modules })) {
+    writeFileSync(join(root, name), content);
+  }
+  const result = spawnSync(process.execPath, [railChecker, "geo", ...Object.keys(samples)],
+    { cwd: root, encoding: "utf8" });
+  assert.ifError(result.error);
+  return result;
+}
+
+test("관리 셸은 별칭, 상대 경로, 경로 매핑으로 가져온 실제 상수와 기본 색조를 확인한다", t => {
+  const result = checkRail(t, {
+    "literal.tsx": '<AdminShell railService="geo" />',
+    "local.tsx": `${shellImport}
+      const service = ("geo" as const) satisfies string;
+      const tone = "brand";
+      const view = <Shell railService={service} railTone={tone} />;`,
+    "paths.tsx": `${shellImport}
+      import { SERVICE as id } from "@/profile";
+      const view = <Shell railService={id} />;`,
+    "object.tsx": `import * as UI from "@kor-travel/ui";
+      import { BRAND } from "./profile";
+      const view = <UI.AdminShell railService={BRAND.railService} railTone="brand" />;`,
+    "shadow.tsx": `${shellImport}
+      import { AdminPageTitle as AdminShell } from "@kor-travel/ui/admin-shell";
+      function other(Shell) { return <Shell railService="map" />; }
+      const view = <><AdminShell/><Shell railService="geo" /></>;`,
+  }, {
+    "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["./*"]}}}',
+    "profile.ts": 'export const SERVICE = "geo"; export const BRAND = { railService: SERVICE } as const;',
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("관리 셸은 타입 단언, 동적 값, 다른 서비스와 덮어쓰기를 거부한다", t => {
+  const invalid = [
+    '<Shell />',
+    '<Shell railService="map" />',
+    '<Shell railService="geo" railTone="surface" />',
+    '<Shell railService={"map" as "geo"} />',
+    '<Shell railService={load() as "geo"} />',
+    'const id: "geo" = load(); <Shell railService={id} />',
+    'let id = "geo"; <Shell railService={id} />',
+    'const id = "geo"; function f(id: "geo") { return <Shell railService={id} />; }',
+    'const id = id; <Shell railService={id} />',
+    'declare const id = "geo"; <Shell railService={id} />',
+    'const view = <Shell railService={id} />; const id = "geo";',
+    'const Alias = Shell; <><Shell railService="geo" /><Alias railService={input} /></>',
+    'import { id } from "./wrong"; <Shell railService={id} />',
+    'import { id } from "./unknown"; <Shell railService={id} />',
+    'import type { id } from "./right"; <Shell railService={id} />',
+    'const v = { railService: load() } as const; <Shell railService={v.railService} />',
+    'const v = { railService: "geo", ...other } as const; <Shell railService={v.railService} />',
+    'const v = { railService: "geo" } as const; (v as any).railService = "map"; <Shell railService={v.railService} />',
+    'const v = { railService: "geo" } as const; Object.assign(v, other); <Shell railService={v.railService} />',
+    'const v = { railService: "geo" } as const; const leak = {v}; leak.v.railService = "map"; <Shell railService={v.railService} />',
+    'const tone = input as "brand"; <Shell railService="geo" railTone={tone} />',
+    '<Shell railService={input} railService="geo" />',
+    '<Shell railService="geo" {...props} />',
+    '<Shell {...props} railService="geo" />',
+    '<><Shell railService="geo" /><Shell /></>',
+    '<><Shell /><Other railService="geo" /></>',
+  ];
+  const samples = Object.fromEntries(invalid.map((code, i) => [`bad-${i}.tsx`, shellImport + "\n" + code]));
+  const result = checkRail(t, samples, {
+    "wrong.ts": 'export const id = "map" as "geo";',
+    "right.ts": 'export const id = "geo";',
+  });
+  assert.equal(result.status, 1, result.stderr);
+  for (const name of Object.keys(samples)) {
+    assert.ok(result.stderr.includes(name + ":2 "), name + "\n" + result.stderr);
+  }
+});
+
+test("동명 태그나 다른 컴포넌트의 속성만으로 공용 셸 검사를 충족하지 않는다", t => {
+  const samples = {
+    "other.tsx": 'import { AdminShell } from "other"; <AdminShell railService="geo" />',
+    "wrong.tsx": 'import { Other as AdminShell } from "@kor-travel/ui"; <AdminShell railService="geo" />',
+    "type.tsx": 'import type { AdminShell } from "@kor-travel/ui"; <AdminShell railService="geo" />',
+    "props.tsx": '<Other railService="geo" />',
+    "namespace.tsx": 'import * as UI from "other"; <UI.AdminShell railService="geo" />',
+  };
+  const result = checkRail(t, samples);
+  assert.equal(result.status, 1, result.stderr);
+  for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + "에서"), result.stderr);
 });
