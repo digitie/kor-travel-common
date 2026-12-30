@@ -170,3 +170,19 @@ Map과 PinVi는 예약 수집 직전의 적재를 두 번 보류한 뒤 미적�
 - [Transport 실측](../../tasks/T-527-overlap-forecast.md)에서 편집 창은 154~205ms에 열렸고 최종 미리보기 8회 중 6회가 2초를 넘었다. 두 폭 모두 저장하지 않았다.
 - [Manager #799](https://github.com/digitie/kor-travel-docker-manager/pull/799)는 검토 후 감사 정리·잠금 해제·같은 탭에서 재개한 패널의 재발급 문제를 보완했다. 독립 검토 두 건과 CI를 통과했다. 백엔드 전체 7,253건 통과, 101건 생략, 최종 패널 시험 21건 통과다. 서로 다른 탭과 직접 API 요청 사이의 중복 발급 방지까지 보장하지 않는다.
 - [PinVi #1008](https://github.com/digitie/pinvi/pull/1008)은 병합 뒤 5개 워크플로를 통과했다. Android 앱 빌드 24의 서명을 직전 23과 대조했다. 한국어 Android 15 에뮬레이터에서 기존 빌드 15 위에 설치하고 비행기 모드에서 권한창과 메인 화면을 확인했다. [#1009](https://github.com/digitie/pinvi/pull/1009)는 서버 복귀 대상으로 직전 운영본 #1007을 지정한다. 두 병합본의 모바일 소스 트리는 같다.
+
+## 12월 30일 후속 검증
+
+20시 6분 KST 기준 [Manager #799](https://github.com/digitie/kor-travel-docker-manager/pull/799)에서 [Map #1749](https://github.com/digitie/kor-travel-map/pull/1749)와 [PinVi #1009](https://github.com/digitie/pinvi/pull/1009)를 함께 교체했다. 대상 여섯 개는 모두 정상이며 재시작은 없었다. 보호 대상 24개와 기존 정지 여덟 개를 유지했다. 저장소를 되돌리지 않고 직전 버전으로 돌아가는 계획을 두 번 검사했다. 20시 25분 조회한 직전 15분의 여섯 앱 가용성 최솟값은 1이었다. 배포 직후를 넘는 장기 관측 결과는 아니다.
+
+### 후속 버전의 범위
+
+1.19.1의 제작본을 보존하고 [Python 1.19.2](https://github.com/digitie/kor-travel-common/pull/388)를 별도로 만든다. 전체 정지 상태 만료, 편집 대상의 부하 조회, 겹침 계산을 바로잡았다. 설치 파일과 소스 배포본은 각각 병합 전후 바이트가 같다. 최종 패키지에서 PostgreSQL 18 시험 4,711건과 배포 도구 등 842건이 통과했다. 도구 3건은 생략했다. 화면 패키지 세 개는 1.18.1을 유지한다. 첫판과 후속판은 별도 태그와 카탈로그로 구별한다.
+
+[중지 도구](https://github.com/digitie/kor-travel-common/pull/390)는 런타임 패키지 밖에 있다. 중단한 배포를 다시 시작할 때 감지기가 꺼진 채 남는 문제를 별도로 재현했다. Map이 쓰는 최종 적용본은 90건을 통과했다. 관찰 감지기를 먼저 되살린 뒤 상태와 종류를 대조한다.
+
+## 2026-12-30 21시 추가 확인
+
+- T-512에서 승인한 설정 진입점을 [Manager #800](https://github.com/digitie/kor-travel-docker-manager/pull/800), [PinVi #1011](https://github.com/digitie/pinvi/pull/1011)에 반영했다. 두 PR 모두 CI 통과 후 머지했다. 실제 서버에 적용된 이전 버전과 구분한다.
+- Python 1.19.2 후보를 고정한 여덟 프로젝트의 PR은 모두 머지됐다. Manager의 두 CPU용 설치 패키지를 로컬에서 다시 읽고 검증했다. 운영 설치 전이다.
+- Odroid의 격리 환경에서 47개 일정을 사전 계산한 뒤 일곱 번 변경했다. 첫 응답은 1.009~1.038초지만 최종 완료는 2.908~6.599초였다. 첫 응답으로 2초 기준을 충족했다고 판정하지 않는다. [#392](https://github.com/digitie/kor-travel-common/pull/392)에서 재계산을 개선한다.
