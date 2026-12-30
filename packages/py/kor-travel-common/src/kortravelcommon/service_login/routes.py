@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: digitie/pinvi@601ea878 apps/api/app (map_auth.py)
+# Origin: pinvi@601ea878 apps/api/app/api/v1/map_auth.py
 # Modified: 2026-12-31 service-scoped authentication
 """Same-origin browser and Android APIs. Application sessions are never accepted."""
 

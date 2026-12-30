@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: digitie/pinvi@601ea878 apps/api/app (map_auth.py)
+# Origin: pinvi@601ea878 apps/api/app/middleware/map_auth.py
 # Modified: 2026-12-31 service-scoped authentication
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response

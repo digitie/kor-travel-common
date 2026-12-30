@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: digitie/pinvi@601ea878 apps/api/app (map_auth.py)
+# Origin: pinvi@601ea878 apps/api/app/models/map_auth.py
 # Modified: 2026-12-31 service-scoped authentication
 """전용 DB의 지도 계정과 자격. 앱의 일반 Alembic 메타데이터에 등록하지 않는다."""
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# Origin: digitie/pinvi@601ea878 apps/api/app (map_auth.py)
+# Origin: pinvi@601ea878 apps/api/app/db/map_auth.py
 # Modified: 2026-12-31 service-scoped authentication
 """Dedicated least-privilege login pool. No fallback to application credentials."""
 

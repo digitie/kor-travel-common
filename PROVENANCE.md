@@ -19,7 +19,13 @@
 
 | ID | common 파일군 | 원천 저장소 | 커밋 | 원천 경로 | 원천 라이선스 | 수정 | 근거 |
 |---|---|---|---|---|---|---|---|
-| LOGIN34 | packages/py/kor-travel-common/src/kortravelcommon/service_login 및 통합 시험 | digitie/pinvi | 601ea878 | apps/api/app/{api/v1,db,middleware,models,services}/map_auth.py, infra/postgres/map-auth, apps/api/tests/integration | GPL-3.0-or-later | 서비스별 DB·역할 및 독립 로그인 경계로 변경하고 ASGI 시험 재구성 (2026-12-31) | #397 |
+| PV-318 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/credentials.py` | pinvi | `601ea878` | `apps/api/app/core/map_credentials.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-319 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/models.py` | pinvi | `601ea878` | `apps/api/app/models/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-320 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/private.py` | pinvi | `601ea878` | `apps/api/app/middleware/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-321 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/routes.py` | pinvi | `601ea878` | `apps/api/app/api/v1/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-322 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/sessions.py` | pinvi | `601ea878` | `apps/api/app/services/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| PV-323 | `packages/py/kor-travel-common/src/kortravelcommon/service_login/store.py` | pinvi | `601ea878` | `apps/api/app/db/map_auth.py` | GPL-3.0-or-later | 서비스별 저장소와 인증 경계로 분리 (2026-12-31) | #397 |
+| LOGIN34 | service_login/sql 및 통합 시험 | pinvi | 601ea878 | infra/postgres/map-auth, apps/api/tests/integration | GPL-3.0-or-later | 한 서비스씩 설치하고 격리 시험 추가 (2026-12-31) | #397 |
 | PV-150 | `packages/py/kor-travel-common/src/kortravelcommon/yaml_strict.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/yaml_strict.py` | GPL-3.0-or-later | 앱 설명을 걷어내고 bytes 입력과 `load_strict` 이름을 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
 | PV-151 | `packages/py/kor-travel-common/src/kortravelcommon/secure_state_file.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/secure_state_file.py` | GPL-3.0-or-later | `str` 경로를 받고 앱 정책 함수(`insecure_mode_allowed`)는 남겼다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
 | PV-152 | `packages/py/kor-travel-common/src/kortravelcommon/cron_period.py` | kor-travel-docker-manager | `917126a6adb019257562a85b41c2a00d0be30e06` | `backend/src/kor_travel_docker_manager/services/cron_period.py` | GPL-3.0-or-later | 입력 길이·식 개수 상한과 ASCII 숫자 검사를 더했다(2026-12-17) | 공용화 브리프 B12·B15·B18 |
