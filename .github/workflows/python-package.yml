@@ -117,7 +117,7 @@ jobs:
           KT_OPS_REQUIRE_PG: '1'
         run: |
           version=$(python -c 'import json; print(json.load(open("../../../versions.json"))["axes"]["sqlalchemy"]["exact"])')
-          uv sync --locked --extra dev --extra dagster --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
+          uv sync --locked --extra dev --extra service-login --extra dagster --extra reverse-address --extra dagster-webserver --extra prometheus --extra ops --extra web --extra geo --extra geoip --extra yaml --extra pg --extra secrets --python 3.14
           uv pip install "SQLAlchemy[asyncio]==$version"
           uv run --no-sync python -c "import sqlalchemy; assert sqlalchemy.__version__ == '$version'"
           uv run --no-sync pytest -q -m pg tests/ops

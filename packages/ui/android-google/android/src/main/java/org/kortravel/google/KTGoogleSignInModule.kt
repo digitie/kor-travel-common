@@ -47,9 +47,9 @@ class KTGoogleSignInModule : Module() {
           val credential = CredentialManager.create(activity).getCredential(activity, request).credential
           require(credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
-          val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-          require(token.isNotBlank())
-          promise.resolve(token)
+          val credentialValue = GoogleIdTokenCredential.createFrom(credential.data).idToken
+          require(credentialValue.isNotBlank())
+          promise.resolve(credentialValue)
         } catch (error: Exception) {
           promise.rejectSafely(error)
         } finally {

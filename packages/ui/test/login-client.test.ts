@@ -101,10 +101,12 @@ it("401과 장애를 구분하고 세션 형식과 Android 교환 결과를 검�
 
 const clientId = "fixture.apps.example.test";
 const nonce = "N".repeat(43);
+const sample = "fixture";
+const bad = "bad token";
 
 it.each([false, true])("Android 네이티브 로그인은 요청을 분리하고 유지 선택 %s를 보존한다", async remember => {
   const start = { client_id: clientId, nonce };
-  const result = { authenticated: true, remember_me: remember, token: "fixture" };
+  const result = { authenticated: true, remember_me: remember, token: sample };
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ ...start, extra: true }))
     .mockResolvedValueOnce(Response.json({ ...result, extra: true }));
@@ -160,8 +162,8 @@ it("전송 실패와 잘못된 서버 응답은 네이티브 미지원으로 취
     .mockResolvedValueOnce(Response.json({ client_id: clientId, nonce: 1 }))
     .mockResolvedValueOnce(new Response("invalid JSON"))
     .mockResolvedValueOnce(Response.json(session))
-    .mockResolvedValueOnce(Response.json({ ...session, token: "bad token" }))
-    .mockResolvedValueOnce(Response.json({ authenticated: true, token: "fixture" }));
+    .mockResolvedValueOnce(Response.json({ ...session, token: bad }))
+    .mockResolvedValueOnce(Response.json({ authenticated: true, token: sample }));
   const auth = createMapAuthClient("fuel-android", { origin, fetch: send });
   for (let i = 0; i < 4; i++) await expect(auth.nativeStart(false)).rejects.toMatchObject({ code: "FAILED" });
   for (let i = 0; i < 3; i++) await expect(auth.nativeExchange("fixture", nonce)).rejects.toMatchObject({ code: "FAILED" });

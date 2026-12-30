@@ -629,7 +629,8 @@ def test_android_native_account_and_single_use(clients, provider, cluster, monke
         return Identity("test-sub", "user@example.com")
 
     monkeypatch.setattr(native, "verify_google_id_token", identity)
-    body = dict(nonce=start_data["nonce"], id_token="synthetic")
+    value = "synthetic"
+    body = dict(nonce=start_data["nonce"], id_token=value)
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(
             executor.map(lambda _: android.post(root + "native-exchange", json=body), range(2))
