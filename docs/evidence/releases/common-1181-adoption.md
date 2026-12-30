@@ -32,3 +32,13 @@
 [정책 커밋](https://github.com/digitie/kor-travel-common/commit/7835473e45c9df50eedd7a1fabc6caa1a7c7735d)은 #383의 병합본이다. 제작 커밋과 이 정책 커밋이 가리키는 패키지 트리는 같다.
 
 초기 검사에서 발견된 React Doctor 경고 10건을 해결했다. Map의 좌표·노선 표시와 검토 대기 상태, Transport의 교통 지도·시간표·기준정보, PinVi의 날짜 선택·휴지통 페이지 이동이 대상이다. 11개 경로에서 기존 차단 기준으로 통과했다. 세 프로젝트의 의존성 검사·타입·린트·단위 시험을 다시 실행했고 전체 단위 시험 합계는 6,821건으로 같았다. Weather의 배포 진입점 시험도 Ruff와 회귀 사례 두 건을 통과했다.
+
+## 앱별 병합 확인
+
+아래는 CI 통과 후 병합된 소스다. 호스트에서 확인한 운영 결과는 별도로 기록한다.
+
+| 앱 | PR | 병합 커밋 |
+|---|---|---|
+| Manager | [#797](https://github.com/digitie/kor-travel-docker-manager/pull/797) | [`dd3eecc1dd`](https://github.com/digitie/kor-travel-docker-manager/commit/dd3eecc1ddaabc4ad1164c082042a00dc6030cbe) |
+| Geo | [#748](https://github.com/digitie/kor-travel-geo/pull/748) | [`056404d12f`](https://github.com/digitie/kor-travel-geo/commit/056404d12fcb37420747a7faebdee53f55c2452e) |
+| Concierge | [#383](https://github.com/digitie/kor-travel-concierge/pull/383) | [`b22e09992f`](https://github.com/digitie/kor-travel-concierge/commit/b22e09992fc529f58331e41fec877b96fa51a251) |
