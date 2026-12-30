@@ -2,7 +2,7 @@
 
 - 상태: IN_PROGRESS
 - 우선순위: P2
-- Gate: 문서 검증, 앱별 일정 시험, 적용 뒤 7일 관찰
+- Gate: 문서 검증, 앱별 일정 시험
 - 선행: 없음
 
 ## 목표
@@ -29,13 +29,13 @@
 - [ ] transport: 도시철도 시간표 7일 주기. 날마다 고르게 나눠 받고 다음 열차를 계산하는 기준도 함께 바꾼다. 구현 중이다.
 - [ ] transport: 도시철도 노선도 3개월에 한 번(`50 21 12-16 1,4,7,10 *`). 다시 받는 기준과 오래됐다고 표시하는 기준을 함께 바꾼다.
 - [ ] Map: 산사태 예보 5~10월 1시간. 일정 하나에 cron 두 개를 둔다([Map #1728](https://github.com/digitie/kor-travel-map/pull/1728)). forest는 넘겨받을 때 같은 간격으로 켠다.
-- [ ] weather: export 미리 만들기 일정을 끄고 코드를 정리한다.
+- [x] weather: export 미리 만들기 일정을 끄고 코드를 정리한다.
 - [ ] Map: 월간·주간 일정 12개의 시각, 국가유산 행사 주 1회. Dagster 정의와 API의 기본 cron 표를 함께 고친다. 1월 4일에 시작하는 인허가 적재가 끝난 뒤, 1월 18일 전에 배포한다(Map #1728).
 - [ ] transport: 여객선 시간표, 해운, 주차 운영 정보의 시각. 노선도까지 네 개를 운영에 먼저 적용한다.
 - [ ] transport: 네 개의 시각을 다음 common 릴리스 때 저장소 코드에 맞춘다.
 - [ ] weather: OpenWeatherMap 예보의 시각. forecast 간격 상수와 그 설명을 함께 고친다.
 - [ ] python-kma-api: 초단기실황 제공 지연값을 가이드의 10분과 대조하고 :20에 이번 시각 자료가 오는지 7일 확인한 뒤 고친다.
-- [ ] manager: 실행 로그 정리 타이머 09:50
+- [x] manager: 실행 로그 정리 타이머 09:50
 - [ ] 2027년 1월 하순에 Map 정합성 작업의 소요 시간을 다시 재고, 배포하지 않는 시간을 줄일지 묻는다.
 - [ ] geo, PinVi, concierge: 바꿀 것 없음. 보고서와 다른 일정이 생기면 표를 고친다.
 - [ ] 적용 7일 뒤 다시 재서 보고서와 비교
@@ -85,3 +85,14 @@ git diff --check
 ## rollback
 
 앱마다 cron을 옛 값으로 되돌리는 PR을 내고 다시 배포한다. 일정 이름과 저장 상태를 바꾸지 않으므로 다른 절차는 없다. `reset`은 쓰지 않는다([보고서 §6](../reports/2026-12-23-collection-schedule.md#6-적용)).
+
+## 2026-12-30 운영 관측 분리
+
+사용자 요청에 따라 적용 후 7일 관측은 이번 패치의 발행 조건에서 분리한다. 실제 일정 전환 시각을 기록한 뒤 완전한 7일과 다음 달 2~9일의 관측을 이 항목에서 추적한다. 이전 7일의 실행 기록을 적용 후 결과로 사용하지 않는다.
+
+## 2026-12-30 구현과 운영 상태 대조
+
+- [Transport #491 기준](https://github.com/digitie/kor-travel-transport/blob/78a39086/backend/app/services/collection_catalog.py) 도시철도는 매시간 대상만 나눠 받으며 노선도 창은 1·4·7·10월 12~16일 21시 50분이다. [12월 25일 변경](https://github.com/digitie/kor-travel-transport/blob/78a39086/docs/journal.d/feature-ev-status-continuity.md)에 따라 유가 아침 수집이 06시 40분으로 옮겨졌다. 여객선도 02시 15분부터 네 시간 간격으로 바뀌었다. 12월 23일 표와 다르다는 이유로 이전 02시 45분으로 덮어쓰지 않는다. 운영 저장값은 별도 대조 대상이다.
+- [Weather 변경](https://github.com/digitie/kor-travel-weather/blob/b76b303/docs/journal.d/claude-schedule-cleanup.md)에서 export 사전 구성 일정과 해당 작업을 제거했다. API 기동 때의 캐시 예열과 구분한다. OpenWeatherMap 예보는 00시 57분부터 세 시간 간격이다. [일정 시험](https://github.com/digitie/kor-travel-weather/blob/b76b303/packages/kor-travel-weather-dagster/tests/test_definitions.py)에서 여덟 시각을 확인한다.
+- [Manager 타이머](https://github.com/digitie/kor-travel-docker-manager/blob/635126d/deploy/systemd/ktdm-dagster-compute-log-retention%40.timer)는 한국 시간 09시 50분에 무작위 지연을 더한다. 호스트 반영 여부와 구분한다.
+- 적용 전 12월 23~29일의 98개 일정 표본은 5,174건 중 5,041건 성공이다. 도시철도 일별 실행시간 합계는 최대 17,777초이고 외부 예보는 56건 중 55건이 생성됐다. 두 값 모두 전환 후 재측정해야 한다.

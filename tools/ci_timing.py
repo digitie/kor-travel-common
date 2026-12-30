@@ -106,7 +106,10 @@ def verdict(batch: list[dict]) -> str:
         return "취소"
     if states & FAILED:
         return "실패"
-    return "진행 중" if None in states else "성공"
+    if None in states:
+        return "진행 중"
+    # 승인 대기 등은 실패와 구분하되 첫 시도 성공 표본에도 넣지 않는다.
+    return "성공" if states == {"success"} else "기타"
 
 
 def batch_seconds(batch: list[dict]) -> float:

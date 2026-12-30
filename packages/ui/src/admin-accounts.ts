@@ -19,6 +19,9 @@ import type { AdminSession } from "./admin-session.js";
 
 const MAX_ITERATIONS = 0xffff_ffff;
 const DEFAULT_ITERATIONS = 600_000;
+// 없는 계정도 같은 형식의 salt와 비교값으로 끝까지 검증한다. 결과는 인증에 쓰지 않는다.
+// 0으로 채운 16바이트 salt와 32바이트 비교값의 패딩 없는 Base64URL.
+const DUMMY_FIELDS = "A".repeat(22) + "$" + "A".repeat(43);
 const TEMPORARY_SECONDS = 3 * 24 * 60 * 60;
 const FAILURE_HOURS = 24;
 const EVENT_LIMIT = 20;
@@ -254,13 +257,14 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
   async function check(password: string, username: string | null): Promise<{ ok: boolean; row?: Row }> {
     const list = load();
     const row = find(list, username);
-    if (row?.active && !iterationsOf(row.hash)) throw new PasswordMisconfiguredError();
+    const own = iterationsOf(row?.hash);
+    if (row?.active && !own) throw new PasswordMisconfiguredError();
     const usable = row?.active === true && !expired(row);
     // 계정마다 반복 횟수가 달라도 같은 만큼 계산한다. 없는 계정도 같다.
     const most = Math.max(DEFAULT_ITERATIONS, ...list.map((item) => iterationsOf(item.hash)));
-    const own = iterationsOf(row?.hash);
-    const matched = own > 0 && (await verifyAdminPassword(password, row!.hash!, MAX_ITERATIONS));
-    if (most > own) await derive(password, most - own);
+    const hash = own && row?.hash ? row.hash : `pbkdf2_sha256$${most}$${DUMMY_FIELDS}`;
+    const matched = await verifyAdminPassword(password, hash, MAX_ITERATIONS);
+    if (own && most > own) await derive(password, most - own);
     const latest = find(load(), username);
     const ok = matched && usable && latest?.active === true && latest.version === row?.version;
     if (!ok) countFailure(row?.id ?? "");
@@ -269,8 +273,19 @@ export function createAdminAccounts(options: AdminAccountsOptions) {
 
   function validFrom(username: string): number | null {
     const row = find(load(), username);
-    if (!row?.active || expired(row)) return Number.POSITIVE_INFINITY;
-    const from = Math.max(row.validFrom, rotationFor(username).changedAt() ?? 0);
+    if (!row) {
+      // 첫 계정과 같은 조회만 한다. 초기 해시가 없어도 설정 오류나 세션 시각을 물려받지 않는다.
+      if (path !== undefined) openPasswordStore(path, (db) => {
+        const credential = db.prepare("SELECT version,hash FROM credential WHERE actor=?").get(first);
+        if (credential?.version !== 0) {
+          db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(first);
+        }
+      });
+      return Number.POSITIVE_INFINITY;
+    }
+    const changedAt = rotationFor(row.username).changedAt();
+    if (!row.active || expired(row)) return Number.POSITIVE_INFINITY;
+    const from = Math.max(row.validFrom, changedAt ?? 0);
     return from > 0 ? from : null;
   }
 

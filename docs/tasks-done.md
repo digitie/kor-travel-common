@@ -6,6 +6,9 @@
 
 | ID | 상태 | 우선순위 | 작업 | 선행 |
 |---|---|---:|---|---|
+| [T-513](tasks/T-513-consumer-followups.md) | DONE | P1 | 소비자 적용 후속과 차기 패치 검증 | 없음 |
+| [T-526](tasks/T-526-ui-1-11-py-1-13.md) | DONE | P2 | UI 1.11과 Python 1.13 | 없음 |
+| [T-523](tasks/T-523-admin-accounts.md) | DONE | P1 | 관리자 계정 여러 개와 계정 관리 화면 | T-224 |
 | [T-225](tasks/T-225-ui-admin-roles-issue-reporter.md) | DONE | P2 | 관리 셸 역할 형식 오류 보고기 공용화 — 완료 (2026-12-30, PR #377) | 없음 |
 | [T-025](tasks/T-025-decouple-embedded-policy.md) | DONE | P1 | 내장 정책을 패키지 자기 것으로 줄이고 ui·tokens·toast 릴리스 — 완료 (2026-12-30, PR #377) | T-023, T-024 |
 | [T-437](tasks/T-437-transport-ui-reexport-shims.md) | DONE | P3 | transport-admin: ui 순수 재수출 shim을 공통 경로 직접 import로 — 완료 (2026-12-30, PR #377) | 없음 |

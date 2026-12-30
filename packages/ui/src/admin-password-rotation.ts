@@ -165,6 +165,7 @@ export function createPasswordRotation(
   function changedAt(): number | null {
     if (path === undefined) return null;
     return store((db) => {
+      // 초기 비밀번호면 변경 기록이 없다. 설정 검증은 생략하지 않는다.
       if (read(db).version === 0) return null;
       const row = db.prepare("SELECT at FROM audit WHERE outcome='changed' AND actor=? ORDER BY at DESC LIMIT 1").get(actor);
       return typeof row?.at === "number" ? row.at + 1 : null;

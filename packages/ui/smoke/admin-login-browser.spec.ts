@@ -85,3 +85,33 @@ test("강제 색상 모드에서 메뉴 자리의 경계와 로그인 단추의 
   await expect(submit).toHaveCSS("border-top-width", "1px");
   await expect(submit).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
 });
+
+test("메뉴 색을 생략한 로그인도 401 뒤에 아이디와 기본 배치를 유지하고 키보드로 재시도한다", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  let attempts = 0;
+  await page.route("**/api/auth/login", route => {
+    attempts++;
+    return route.fulfill({ status: 401, json: {} });
+  });
+  await page.goto("/admin-login/plain");
+  const form = page.getByRole("form", { name: "로그인" });
+  const user = form.getByLabel("아이디");
+  const secretInput = form.getByLabel("비밀번호");
+  await expect(form.getByRole("button", { name: "로그인" })).toBeEnabled();
+  await user.fill("mock-admin");
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await secretInput.fill("sample");
+    await expect(form.getByRole("alert")).toBeEmpty();
+    await secretInput.press("Enter");
+    await expect(form.getByRole("alert")).toHaveText("아이디 또는 비밀번호가 올바르지 않습니다.");
+    await expect(user).toHaveValue("mock-admin");
+    await expect(secretInput).toHaveValue("");
+    await expect(secretInput).toBeFocused();
+    await expect(secretInput).toHaveAttribute("aria-invalid", "true");
+    await expect(form.locator("[data-slot=login-brand]")).toHaveText("Geocoder Admin UI");
+    await expect(page.locator('[data-kt-surface="rail"]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  expect(attempts).toBe(2);
+});

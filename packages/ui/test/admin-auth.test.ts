@@ -211,6 +211,54 @@ describe("관리 화면 로그인", () => {
     expect((await app.login(from("203.0.113.8"))).status).toBe(200);
   });
 
+  it("두 프록시 뒤의 감사 주소로 기본 5회 제한을 적용하고 10분 경계에서 해제한다", async () => {
+    let now = 0;
+    const app = setup({ hops: "2", limit: { now: () => now } });
+    const from = (client: string, prefix: number, password = RIGHT) =>
+      app.login(attempt({ password }, { "x-forwarded-for": `192.0.2.${prefix}, ${client}, 198.51.100.1` }));
+    const client = "203.0.113.7";
+    for (let i = 1; i <= 5; i++) expect((await from(client, i, WRONG)).status).toBe(401);
+    expect(app.events.map((event) => event.clientIp)).toEqual(Array(5).fill(client));
+    const blocked = await from(client, 6);
+    expect([blocked.status, blocked.headers.get("retry-after")]).toEqual([429, "600"]);
+    expect(app.events.at(-1)).toMatchObject({ reason: "rate_limited", clientIp: client });
+    expect(app.verifyPassword).toHaveBeenCalledTimes(5);
+    expect((await from("203.0.113.8", 7)).status).toBe(200);
+    now = 599_999;
+    const last = await from(client, 8);
+    expect([last.status, last.headers.get("retry-after")]).toEqual([429, "1"]);
+    now += 1;
+    expect((await from(client, 9)).status).toBe(200);
+    expect(app.events.at(-1)?.clientIp).toBe(client);
+  });
+
+  it("0단, 짧은 전달 경로, 잘못된 주소는 같은 기본 1분 제한을 쓰고 여러 계정의 성공으로 풀리지 않는다", async () => {
+    let now = 0;
+    const app = setup({ session: { expectedSubject: undefined, validFrom: () => null, passwordChangeRequired: () => false } });
+    const limit = createAdminLoginLimit({ key: "auth-unknown-address", perAccount: true, now: () => now });
+    let hops = "0";
+    const username = vi.fn((name: string) => name === "admin" ? name : null);
+    const login = createAdminLoginHandler({
+      ...app.base, username, multipleAccounts: true, trustedProxyHops: () => hops,
+      sanitizeNext: app.sanitizeNext, verifyPassword: app.verifyPassword, limit,
+    });
+    const from = (chain: string, body = {}) => login(attempt(body, { "x-forwarded-for": chain }));
+    for (let i = 1; i <= 20; i++) {
+      if (i === 11) hops = "2";
+      const chain = i % 2 ? `192.0.2.${i}` : "invalid, 198.51.100.1";
+      expect((await from(chain, { username: `missing-${i}`, password: WRONG })).status).toBe(401);
+      if (i === 10) expect((await from(chain)).status).toBe(200);
+    }
+    const blocked = await from("192.0.2.99");
+    expect([blocked.status, blocked.headers.get("retry-after")]).toEqual([429, "60"]);
+    expect(username).toHaveBeenCalledTimes(21);
+    expect(app.events.every((event) => event.clientIp === null)).toBe(true);
+    expect((await from("203.0.113.7, 198.51.100.1")).status).toBe(200);
+    expect(app.events.at(-1)?.clientIp).toBe("203.0.113.7");
+    now = 60_000;
+    expect((await from("192.0.2.99")).status).toBe(200);
+  });
+
   it("같은 접속자의 겹친 로그인은 차례로 확인하고, 다 기다리지 못하면 BUSY로 알린다", async () => {
     const app = setup();
     const together = await Promise.all([app.login(attempt()), app.login(attempt({ password: WRONG })), app.login(attempt())]);

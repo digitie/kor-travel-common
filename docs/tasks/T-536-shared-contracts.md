@@ -42,7 +42,7 @@ Map, Pinvi, Concierge, Forest, Transport, Weather, Geo, Docker Manager는 `agent
 ## evidence
 
 - 기준 커밋은 Common fba3089, Map 9eb4115, Pinvi e4fed877, Transport e366a4b, Forest 160c2db, Weather ec39671, Geo 67ce6aa, Concierge b2689b4, Manager eba57c6이다.
-- 후보 패키지와 소비 앱 검증은 진행 중이다.
+- 후보 패키지와 소비 앱 검증 결과는 아래 통합본 반영 기록에 남겼다.
 
 - [Common #371](https://github.com/digitie/kor-travel-common/pull/371)에서 두 독립 검토를 진행했다. 잘못된 URL 인코딩의 충돌, 필수 개발 도구 누락, 중첩 peer, 대상이 바뀐 뒤 실행되는 이전 시트의 동작을 회귀 시험에 포함했다.
 - 소비자에서는 최소 체크아웃에서도 공용 검사가 실행되는지, 통합 전후의 센서 정지 상태가 보존되는지, 중앙 프론트엔드 정책을 집계 검사가 강제하는지 추가로 확인한다.
@@ -55,8 +55,10 @@ Map, Pinvi, Concierge, Forest, Transport, Weather, Geo, Docker Manager는 `agent
 
 [소비 앱 검증](../evidence/releases/common-117-consumers.md)과 [제작본](https://github.com/digitie/kor-travel-common/pull/371)을 대조했다. 소비 앱별 채택 PR을 확인할 때까지 진행 중으로 둔다.
 
-[T-535](T-535-next-ui.md)의 단독 배포를 대신해 1.17.0 후보를 통합한 1.18.0 제작본 검증과 앱별 고정, 실물 iPhone과 음성 확인 여부를 추적한다.
+[T-535](T-535-next-ui.md)의 단독 배포를 대신해 1.17.0 후보를 통합한 1.18.0 제작본 검증과 앱별 고정, 음성 안내 확인 여부를 추적한다.
 
 ## 2026-12-30 통합본 반영
 
 [8개 소비 앱과 발행 파일](../evidence/releases/common-118-consumers.md)을 실제 병합 커밋과 대조했다. 제작본과 정책 고정 커밋을 나눠 확인했고 GitHub Releases에서 내려받은 네 묶음이 제작본과 일치했다. 실물 iPhone의 손짓과 실제 음성 안내는 브라우저 자동화로 판정하지 않았다.
+
+2026-12-30 사용자 요청으로 iPhone 실기기 확인을 수용 기준에서 제외했다. 실제 음성 안내는 별도 확인 대상으로 남긴다.

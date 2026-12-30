@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: 2023 shadcn; 2026 Youn-sok Choi (digitie)
 // Origin: shadcn-ui/ui@dd41d19e2f80ff6891951f7ced74c2c9a650b065 apps/v4/registry/bases/radix/ui/dialog.tsx (MIT)
 // Derived-From: shadcn/ui Radix Nova
-// Modified: 2026-11-11 — 공통 경로·아이콘 연결; 2026-11-12 — viewport 스크롤·반응형 폭·overlay 전달·표현 opt-in; 2026-11-23 — 닫기 버튼 자리만큼 제목 오른쪽 여백·긴 제목 줄바꿈; 2026-11-24 — grid 칸을 minmax(0,1fr)로 묶어 넓은 자식이 모달을 넓히지 않게; 2026-12-22 — 뒤로 가기 닫기 opt-in
+// Modified: 2026-11-11 — 공통 경로·아이콘 연결; 2026-11-12 — viewport 스크롤·반응형 폭·overlay 전달·표현 opt-in; 2026-11-23 — 닫기 버튼 자리만큼 제목 오른쪽 여백·긴 제목 줄바꿈; 2026-11-24 — grid 칸을 minmax(0,1fr)로 묶어 넓은 자식이 모달을 넓히지 않게; 2026-12-22 — 뒤로 가기 닫기 opt-in; 2026-12-30 — 첫 배경 클릭 보완
 "use client";
 
 import { XIcon } from "lucide-react";
-import {  } from "lucide-react";
 // SPDX-License-Identifier: MIT
 // Origin: https://ui.shadcn.com/r/styles/radix-nova/dialog.json
 // Modified: 2026-11-11 — 패키지 내부 import 경로로 변경
@@ -34,8 +33,11 @@ const DialogCloseSpaceContext = React.createContext(false)
 
 type DialogRootProps = React.ComponentProps<typeof DialogPrimitive.Root>
 
+const BackDismissChange = React.createContext<DialogRootProps["onOpenChange"]>(undefined)
+
 function BackDismissDialog(props: DialogRootProps) {
-  return <DialogPrimitive.Root data-slot="dialog" {...useBackDismissRoot(props)} />
+  const root = useBackDismissRoot(props)
+  return <BackDismissChange value={root.onOpenChange}><DialogPrimitive.Root data-slot="dialog" {...root} /></BackDismissChange>
 }
 
 /** `backDismiss`를 켜면 뒤로 가기로 이 창만 닫는다. 기본은 끔이고 마운트한 뒤 바꾸지 않는다. */
@@ -43,7 +45,9 @@ function Dialog({
   backDismiss = false,
   ...props
 }: DialogRootProps & { backDismiss?: boolean }) {
-  return backDismiss ? <BackDismissDialog {...props} /> : <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return backDismiss ? <BackDismissDialog {...props} /> : (
+    <BackDismissChange value={undefined}><DialogPrimitive.Root data-slot="dialog" {...props} /></BackDismissChange>
+  )
 }
 
 function DialogTrigger({
@@ -81,6 +85,33 @@ function DialogOverlay({
   )
 }
 
+// Radix 1.2.1은 여는 입력으로 곧바로 닫히지 않게 다음 차례부터 pointerdown을 듣는다.
+// 그 전에 새 배경 자체에서 시작하고 끝난 클릭만 보완한다. 취소·우클릭·내용에서 시작한 드래그는 제외한다.
+function OpeningOverlay({ onPointerDown, onPointerCancel, onClick, ...props }: React.ComponentProps<typeof DialogOverlay>) {
+  const change = React.useContext(BackDismissChange)
+  const opening = React.useRef(true)
+  const pressed = React.useRef(false)
+  React.useEffect(() => {
+    const timer = setTimeout(() => { opening.current = false }, 0)
+    return () => clearTimeout(timer)
+  }, [])
+  return <DialogOverlay {...props}
+    onPointerDown={event => {
+      onPointerDown?.(event)
+      pressed.current = opening.current && event.target === event.currentTarget &&
+        event.button === 0 && !event.ctrlKey && !event.defaultPrevented
+    }}
+    onPointerCancel={event => { pressed.current = false; onPointerCancel?.(event) }}
+    onClick={event => {
+      const dismiss = pressed.current
+      pressed.current = false
+      onClick?.(event)
+      if (dismiss && event.target === event.currentTarget && !event.defaultPrevented &&
+          event.currentTarget.dataset.state === "open") change?.(false)
+    }}
+  />
+}
+
 // grid 칸을 minmax(0,1fr)로 묶는다. 암시적 auto 칸은 자식의 min-content(넓은 표·고정 폭 입력)만큼
 // 커져 좁은 화면에서 모달 폭을 넘는다. 묶으면 자식은 모달 폭에 맞고, 넓은 표는 Table 컨테이너
 // (overflow-x-auto)가 자체 가로 스크롤을 맡는다. 같은 variant의 소비자 grid-cols-*가 대체한다.
@@ -101,9 +132,12 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const escape = useCoveredEscape(ref, onEscapeKeyDown)
+  const change = React.useContext(BackDismissChange)
+  // 바깥 입력을 앱이 직접 판정하면 Radix의 취소 가능한 이벤트에 맡긴다.
+  const Overlay = change && !props.onPointerDownOutside && !props.onInteractOutside ? OpeningOverlay : DialogOverlay
   return (
     <DialogPortal>
-      <DialogOverlay {...overlayProps} unstyled={unstyled} />
+      <Overlay {...overlayProps} unstyled={unstyled} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(

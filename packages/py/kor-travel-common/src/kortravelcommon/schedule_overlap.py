@@ -432,11 +432,12 @@ class RunQueue:
                 if not active[i]:
                     active[i] = again = True
                     insort(waiting, (order, fire, i, number))
-            if again and waiting:
+            if again and waiting and busy < total:
+                # 전체 자리가 차면 뒤의 줄은 그대로다. 앞에서 살펴본 부분만 바꾼다.
                 left = []
                 for n, item in enumerate(waiting):
                     if busy >= total:
-                        left += waiting[n:]
+                        waiting[:n] = left
                         break
                     _, fire, i, number = item
                     for slot in slots[i]:
@@ -450,11 +451,14 @@ class RunQueue:
                         finish = now + lengths[number]
                         heappush(running, finish << BITS | i)
                         found.append((fire, now, finish, i))
-                waiting = left
+                else:
+                    waiting = left
                 if busy > top:
                     top = busy
             if busy:
-                now = min(running[0] >> BITS, coming)
+                now = running[0] >> BITS
+                if coming < now:
+                    now = coming
             elif index == count:
                 return found, index, _NEVER, top
             else:

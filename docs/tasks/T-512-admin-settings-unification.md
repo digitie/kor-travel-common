@@ -97,3 +97,21 @@
 - 비밀번호·키 교체가 서비스 재기동 없이 반영되고, 교체 실패 시 이전 값으로 로그인이 유지되며, 모든 교체가 감사에 남는다.
 - 관리자 지도 마커에 테마 색 톤 변환이 적용되지 않는다.
 - 각 단계는 구현 전 설계 리뷰 2회, 구현 후 리뷰 2인 게이트를 거친다.
+
+## 2026-12-30 계정·메뉴 회귀와 적용 범위
+
+[메뉴와 자격 교체 결정](../plan/admin-adoption-272.md), [최종 소비자 적용](../evidence/releases/common-118-consumers.md)과 앱 메뉴 구성을 대조했다. 아래는 지원 기능을 켠 경우의 위치다.
+
+| 앱 | 시스템 | 보안·감사 |
+|---|---|---|
+| Geo·Map | 파일 관리, 백업, 설정, API 점검 | 로그인·관리자 감사, 비밀번호·키 |
+| Weather·Transport·Forest | 설정, API 점검 | 로그인·관리자 감사, 비밀번호·키 |
+| Concierge | 시스템 상태, 설정, API 점검 | 로그인·관리자 감사, 비밀번호·키 |
+| Pinvi | 시스템 상태, 파일 관리, 백업, 보존 정책 | 로그인·관리자 감사, 비밀번호·키(`/admin/settings`), MCP 토큰 |
+| Manager | 설정 동작으로 관리 패널 열기 | 독립 메뉴로 분리되지 않음 |
+
+- 원래 7개 대상과 추가 Forest에서 공용 설정 골격을 채택했다. Manager의 패널과 Pinvi의 자격 전용 경로가 달라 모든 페이지의 위치·구역 통일은 미확정이다. 기존 마커 표의 비교용 과거 행을 제외하고 Map·Forest·Transport·Pinvi의 현행 390·1440px 표본 224개 모두 공용 색과 일치했다.
+- `ed28d2e` 전용 작업본에서 외부망을 차단하고 기존 의존성을 읽기 전용으로 공유했다. UI 1.18.0·Python 1.19.0 기준의 패치 준비 시험이다. UI의 `admin-`, `settings`, `map-basemap`, `login-hydration`, `ops-session`, `ops-navigation` 필터로 Vitest 36파일 564건이 통과했다. Chromium의 관리자 로그인·셸·역할 오류·바탕지도·제공자 키·외부 키 6개 명세 43건이 통과했다. T-511·530·226의 해당 시험을 포함한 수다.
+- Python의 `test_admin_operations`, `test_auth`, `test_admin_roles_issues_{vocab,metrics}`, `test_{provider,public_api}_keys`, `web/test_{web_external_keys,admin_roles_issues}` 8파일 126건이 통과했다. `test_key_rotation_failure_preserves_grace_and_audits_retry`는 모의 저장소에서 교체 성공 → 저장 오류 → 버전 충돌 → 재시도를 같은 프로세스에서 검증했다. 실패 두 번 모두 현재·이전 검증 키와 만료 시점이 유지되고 재시도 후 새 키만 유효하다. 감사는 순서대로 성공·실패·실패·성공이며 모의 키 값이 남지 않는다. 기존 비밀번호 실패 복귀와 감사 실패 시험도 통과했다.
+
+소유자의 화면 승인은 로그인·메뉴 색과 감지기 수집에 적용된다. 메뉴 위치 차이의 수용, 단계별 설계·구현 검토 기록, 실배포 후 계정별 권한과 앱별 무재기동 교체·실패 복귀·감사는 아직 모두 입증되지 않아 진행 중이다.

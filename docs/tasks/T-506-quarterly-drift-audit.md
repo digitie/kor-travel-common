@@ -4,7 +4,7 @@
 - 우선순위: P2
 - Gate: 문서 검증
 - 선행: T-012
-- 외부 선행: 나머지 소비자의 설치본 변경 및 과거 우회 이력 대조
+- 외부 선행: 부분 복제에서 빠진 과거 우회 패치 이력 대조
 
 ## 목표
 
@@ -61,15 +61,14 @@ docs/journal.md, docs/resume.md, docs/tasks/T-506-quarterly-drift-audit.md
 ```bash
 python3 -B -X utf8 tools/collect_manifests.py --pins consumers.pins.json --out docs/integration-map.md && git diff --exit-code -- docs/integration-map.md
 for m in <consumer-checkout>/*/kor-travel-common.lock.json; do python3 -B -X utf8 tools/check_versions.py --registry versions.json --manifest "$m" --mode report --json "/tmp/drift-$(basename $(dirname "$m")).json"; done
-python3 -B -X utf8 tools/ux_lint.py --root <consumer-checkout> --report
-python3 -B -X utf8 tools/ui_drift.py --pins consumers.pins.json
+python3 -B -X utf8 tools/ux_lint.py --root <consumer-checkout> --json
 git diff --stat -- docs/survey/
-gh workflow run consumer-smoke.yml && gh run list --workflow consumer-smoke.yml -L 1
+gh run list --workflow consumer-smoke.yml -L 1
 python3 -B -X utf8 tools/validate_document_links.py
 python3 -B -X utf8 tools/validate_plan.py
 ```
 
-인자 이름은 [tools/README.md](../../tools/README.md)의 최종 인터페이스를 따른다. 소비자 체크아웃은 읽기 전용이며 파일을 만들지 않는다. Git Bash에서 동일하게 실행한다.
+승인된 역할의 원격 실행과 UI 우회 대조는 [분기 절차 §1·6](../runbooks/quarterly-drift-audit.md)을 따른다. 인자 이름은 [tools/README.md](../../tools/README.md)의 최종 인터페이스를 따른다. 소비자 체크아웃은 읽기 전용이며 파일을 만들지 않는다. Git Bash에서 동일하게 실행한다.
 
 ## evidence
 
@@ -95,43 +94,43 @@ python3 -B -X utf8 tools/validate_plan.py
 
 ### 앱별 할 일
 
-앱의 다음 PR에 함께 넣는다. 고치면 [예외 파일](../standards/openapi-exceptions.yaml)에서 그 항목을 지운다. 기한은 2027-03-31이다. `/readyz`와 `/version`은 새로 더하고 지금 있는 경로는 그대로 둔다.
+체크는 12월 30일 병합본에서 구현을 확인한 범위다. 예전 이름·헤더를 함께 받는 기간의 [예외](../standards/openapi-exceptions.yaml)는 호출자 이전을 확인한 뒤 별도로 제거한다.
 
 - map
-  - [ ] `/readyz`를 더한다(M5).
-  - [ ] 산출물 세 개의 직렬화를 규약에 맞춘다. 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M1, M10).
+  - [x] `/readyz`를 더한다(M5).
+  - [x] 산출물 세 개의 직렬화를 규약에 맞춘다. 산출물을 고정해 쓰는 앱의 PR을 함께 준비한다(M1, M10).
 - geo
-  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [x] API 계약을 규약(M8)과 대조해 맞춘다.
   - [ ] `/health`, `/readyz`, `/version`을 더하고 `/v1/healthz`, `/v1/readyz`를 별칭으로 둔다. 확인하는 쪽을 옮긴 뒤 별칭을 지울지 정한다(M5).
-  - [ ] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
+  - [x] `/v1/ops`의 경로 다섯 곳에 남은 422 `HTTPValidationError` 선언을 실제 응답에 맞춘다.
   - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-geo/actions/runs/52654866477/job/162948778460)에서 잠금 3개를 확인했다.
 - pinvi
-  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
-  - [ ] `docs/api/common.md` §4.2와 `bbox` 설명의 `lng`를 `lon`으로 고친다. 매개변수의 이름과 순서는 바꾸지 않는다(M6).
-  - [ ] 산출물의 422 선언을 실제 오류 모양에 맞춘다(N1).
-  - [ ] `/readyz`와 `/version`을 더한다(M5).
+  - [x] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [x] `docs/api/common.md` §4.2와 `bbox` 설명의 `lng`를 `lon`으로 고친다. 매개변수의 이름과 순서는 바꾸지 않는다(M6).
+  - [x] 산출물의 422 선언을 실제 오류 모양에 맞춘다(N1).
+  - [x] `/readyz`와 `/version`을 더한다(M5).
 - concierge
-  - [ ] 요청 본문과 장소 검색 응답의 좌표 이름을 화면과 함께 `lon`/`lat`로 바꾼다(M6).
-  - [ ] `/version`을 더한다(M5).
+  - [x] 요청 본문과 장소 검색 응답의 좌표 이름을 화면과 함께 `lon`/`lat`로 바꾼다(M6).
+  - [x] `/version`을 더한다(M5).
   - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-concierge/actions/runs/52654869878/job/162948788348)에서 잠금 8개를 확인했다.
 - ktdm
-  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
-  - [ ] 응답의 시각에 UTC 표시를 붙이고 화면의 해석을 함께 확인한다(M7).
-  - [ ] 지표 경로의 키 전달을 규약에 맞춘다. 지표를 읽는 쪽의 설정을 먼저 바꾼다(N2).
-  - [ ] `/readyz`와 `/version`을 더한다(M5).
+  - [x] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [x] 응답의 시각에 UTC 표시를 붙이고 화면의 해석을 함께 확인한다(M7).
+  - [x] 지표 경로의 키 전달을 규약에 맞춘다. 지표를 읽는 쪽의 설정을 먼저 바꾼다(N2).
+  - [x] `/readyz`와 `/version`을 더한다(M5).
 - forest
-  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
-  - [ ] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
-  - [ ] `/readyz`와 `/version`을 더한다(M5).
+  - [x] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [x] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
+  - [x] `/readyz`와 `/version`을 더한다(M5).
 - transport
-  - [ ] API 계약을 규약(M8)과 대조해 맞춘다.
-  - [ ] 일반철도, 도로 소통, 교통 통계의 오류 응답을 선언하고, 쓰지 않는 검증 오류 모델 두 개를 산출물에서 뺀다(N1).
-  - [ ] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
-  - [ ] `/readyz`와 `/version`을 더하고, 확인하는 쪽을 옮긴 뒤 `/health`에서 DB 조회를 뺀다(M5, N8).
+  - [x] API 계약을 규약(M8)과 대조해 맞춘다.
+  - [x] 일반철도, 도로 소통, 교통 통계의 오류 응답을 선언하고, 쓰지 않는 검증 오류 모델 두 개를 산출물에서 뺀다(N1).
+  - [x] 오류 본문에 `request_id`와 `errors[]`를 더한다. 지금 있는 필드는 바꾸지 않는다(M3).
+  - [x] `/readyz`와 `/version`을 더하고, 확인하는 쪽을 옮긴 뒤 `/health`에서 DB 조회를 뺀다(M5, N8).
 - weather
-  - [ ] 관리 헤더를 `X-<AppId>-<Purpose>` 형식으로 받는다. 두 이름을 함께 받는 기간을 둔다(M8.1).
-  - [ ] `/readyz`를 더한다(M5).
-  - [ ] 산출물의 직렬화를 규약에 맞춘다(M1).
+  - [x] 관리 헤더를 `X-<AppId>-<Purpose>` 형식으로 받는다. 두 이름을 함께 받는 기간을 둔다(M8.1).
+  - [x] `/readyz`를 더한다(M5).
+  - [x] 산출물의 직렬화를 규약에 맞춘다(M1).
   - [x] [공용 채택 검사](https://github.com/digitie/kor-travel-weather/actions/runs/52654867727/job/162948782178)에서 잠금 3개를 확인했다.
 
 ## 2026-12-30 추가 확인 (PR #377)
@@ -145,3 +144,22 @@ T-012 원격 검증 대기는 해소됐다. #372 [Linux](https://github.com/digi
 ## 소비 앱에서 발행 파일 확인
 
 [승인 핀 원복과 재검증](../reports/drift-audit-2026-Q4.md#4-12월-30일-승인-핀-실측)에서 Map tokens 1.18.0으로 최초 원격 검증을 통과했다. 세 서비스의 채택 검사도 이미 적용된 것을 확인했다. 미실행 축은 외부 선행으로 남긴다.
+
+## 2026-12-30 설치본과 호환성 재확인
+
+[앱 8곳 병합 SHA](../evidence/releases/common-118-consumers.md)별로 잠금 파일의 SHA-512 integrity와 [제작 tarball](../evidence/releases/ops-console-ui-1.18.0-catalog.md)을 대조했다. 별도 검증 설치본에서 각 패키지 아래의 의존성 폴더를 제외하고 상대 경로 집합과 파일별 SHA-256을 비교했다. UI 11개(각 453파일), tokens 11개(각 25파일), toast 8개(각 9파일), 총 5,330파일의 추가·누락·내용 차이는 없었다. 운영 설치본은 조사하지 않았다.
+
+| 앱 | UI / tokens / toast 사본 | 4분기 선언·잠금 변경 객체 중 읽은 수 / 대상 |
+|---|---|---|
+| Map | 1 / 1 / 0 | 10 / 82 |
+| Geo | 1 / 1 / 1 | 2 / 58 |
+| Concierge | 1 / 1 / 1 | 3 / 68 |
+| Forest | 2 / 2 / 2 | 4 / 43 |
+| Transport | 3 / 3 / 2 | 9 / 200 |
+| Weather | 1 / 1 / 1 | 2 / 64 |
+| PinVi | 1 / 1 / 0 | 173 / 173 |
+| Docker Manager | 1 / 1 / 1 | 2 / 42 |
+
+병합 SHA에서 `git log --since-as-filter=2026-10-01T00:00:00+09:00 --no-renames --no-abbrev --raw`로 package.json·*lock.yaml 및 UI 패치 파일의 변경 전후 객체를 앱별 중복 제거했다. `git cat-file --batch`로 읽은 205개에서 patch-package·patchedDependencies·patch:@kor-travel/ui는 발견하지 못했다. 설치 경로를 참조하는 24개는 의존성 검사와 개발·빌드 준비 스크립트였다. 추적 UI 패치 경로 변경은 없었다. **NOT_RUN** 부분 복제에서 빠진 525개 객체는 원격 조회 없이 확인할 수 없어 과거 우회 0건으로 결론 내리지 않는다. 전체 이력 대조가 남는다.
+
+OpenAPI 메인 산출물 8개 모두 세 운영 경로와 인증 스킴 참조를 확인했다. 정렬·UTF-8·들여쓰기 2칸·끝 개행으로 다시 직렬화한 결과가 원본과 일치했다. Map의 admin·service·user 산출물은 PinVi의 세 계약 사본과 바이트가 같다. Geo `/v1/ops`의 422 선언 19개에 HTTPValidationError가 없고, 기존 두 별칭은 유지된다. `docker/api.Dockerfile:105`의 `/v1/healthz` 호출 이전은 남는다. 앱별 계약 시험 소스와 응답·헤더 구현도 대조했다. 31개 예외를 일괄 해제하지 않는다.

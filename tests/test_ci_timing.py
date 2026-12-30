@@ -35,6 +35,13 @@ class CiTimingTests(unittest.TestCase):
         self.assertEqual(ci.verdict([good, bad, stopped]), "취소")
         self.assertEqual(ci.verdict([good, {**good, "conclusion": None}]), "진행 중")
 
+    def test_only_explicit_success_counts_towards_wait_times(self):
+        good = run(1, "01:00:00", "01:01:00")
+        for state in ("action_required", "neutral", "stale", "unknown"):
+            with self.subTest(state=state):
+                other = run(2, "01:00:10", "01:02:00", conclusion=state)
+                self.assertEqual(ci.verdict([good, other]), "기타")
+
     def test_quantile(self):
         self.assertEqual(ci.quantile([10], .9), 10)
         self.assertEqual(ci.quantile([0, 10, 20], .5), 10)

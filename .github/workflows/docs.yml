@@ -307,7 +307,8 @@ jobs:
           # Actions가 마운트한 홈의 소유자가 다르면 Firefox가 실행을 거부한다.
           # 브라우저 검사에만 실행 계정 소유의 빈 홈을 쓰고 격리 폴더와 함께 지운다.
           mkdir -m 700 "$smoke_dir/home"
-          HOME="$smoke_dir/home" SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts
+          # 파일 안의 방문 기록 검사는 순서대로 둔다. 화면에 창을 여는 파일은 back-button 하나다.
+          HOME="$smoke_dir/home" SMOKE_APP="$smoke_app" xvfb-run -a npm exec -- playwright test --config packages/ui/smoke/playwright.radix.config.ts --workers=2
           npm ci --prefix packages/ui/examples/next-app --no-audit --no-fund --engine-strict
           npm run build --prefix packages/ui/examples/next-app
       # 위 smoke가 설치·검증한 같은 ui/tokens pack과 toast pack을 검사 source별로 보관한다. 소비자 vendor와

@@ -83,3 +83,35 @@ it("지도 교체는 복구로 기록하지 않고 이전 재시도와 숨김을
   expect(next).toHaveBeenCalledOnce();
   expect(issue.mock.calls.flat().map(event => event.kind)).toEqual(Array(3).fill("basemap-degraded"));
 });
+
+it("새 지도가 먼저 장애를 알리면 늦은 이전 지도 이벤트는 재시도와 복구 시간에 영향을 주지 않는다", async () => {
+  let notify!: (event: BasemapStatus) => void;
+  const issue = vi.fn();
+  const old: BasemapStatus = { status: "degraded", since: 10, failures: 8, retry: vi.fn() };
+  const current = { ...old, since: 100, retry: vi.fn() };
+  function Map() {
+    const hook = useMapBasemap({ onIssue: issue });
+    notify = hook.onBasemapStatus;
+    return hook.notice;
+  }
+  render(<Map />);
+  const user = userEvent.setup();
+  act(() => notify(old));
+  await user.click(screen.getByRole("button", { name: "바탕지도 안내 닫기" }));
+  act(() => notify(current));
+  for (const status of ["ok", "degraded", "disposed"] as const) {
+    act(() => notify({ ...old, status, since: 150 }));
+    expect(screen.getByRole("status")).toBeVisible();
+  }
+  screen.getByRole("button", { name: "바탕지도 다시 불러오기" }).focus();
+  await user.keyboard("{Enter}");
+  expect(old.retry).not.toHaveBeenCalled();
+  expect(current.retry).toHaveBeenCalledOnce();
+  act(() => notify({ ...current, status: "ok", since: 600 }));
+  act(() => notify({ ...current, status: "ok", since: 700 }));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(issue.mock.calls.map(([event]) => event)).toEqual([
+    { kind: "basemap-degraded" }, { kind: "basemap-degraded" },
+    { kind: "basemap-recovered", durationMs: 500 },
+  ]);
+});

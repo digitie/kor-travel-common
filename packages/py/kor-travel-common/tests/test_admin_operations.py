@@ -111,6 +111,40 @@ def test_key():
     assert [e.outcome for e in store.events] == ["success", "success", "failure"]
 
 
+def test_key_rotation_failure_preserves_grace_and_audits_retry():
+    store = Memory()
+    rotate_key(
+        store,
+        actor="admin",
+        expected=1,
+        new="active-sample",
+        validate=bool,
+        grace=timedelta(minutes=5),
+    )
+    before = store.read()
+
+    def replace_active():
+        rotate_key(store, actor="admin", expected=2, new="retry-sample", validate=bool)
+
+    for mode, code in [("failure", "storage_failed"), ("race", "conflict")]:
+        store.mode = mode
+        with pytest.raises(RotationError, match=f"^{code}$"):
+            replace_active()
+        assert store.read() == before
+        assert verification_keys(store) == ("active-sample", "old")
+
+    store.mode = ""
+    replace_active()
+    assert verification_keys(store) == ("retry-sample",)
+    assert [(e.kind, e.version, e.outcome) for e in store.events] == [
+        ("key", 2, "success"),
+        ("key", 2, "failure"),
+        ("key", 2, "failure"),
+        ("key", 3, "success"),
+    ]
+    assert all(value not in repr(store.events) for value in ("active-sample", "retry-sample"))
+
+
 def test_password():
     store = Memory()
     old = "기존 비밀번호 예시입니다"
