@@ -167,6 +167,45 @@ async def test_reconcile_waits_backs_off_and_alerts_once() -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("recovery", ["apply", "reload", "reconcile"])
+@pytest.mark.parametrize("recovered_at", [840, 1800])
+async def test_recovery_resets_delay_and_alert_before_next_tick(
+    recovery: str, recovered_at: int,
+) -> None:
+    dagster = FakeDagster()
+    alerts: list[int] = []
+    now = 0
+
+    async def alert(location: str) -> None:
+        assert location == "ours"
+        alerts.append(now)
+
+    applier = dagster.applier(clock=lambda: float(now), on_failure=alert)
+    dagster.stored["ferry"] = _setting("5 4 * * *", 1)
+    dagster.broken = True
+    for tick in range(0, recovered_at, 60):
+        now = tick
+        await applier.reconcile()
+    assert alerts == ([840] if recovered_at == 1800 else [])
+    now = recovered_at
+    dagster.broken = False
+    await getattr(applier, recovery)()
+    assert len(dagster.marks) == 1
+
+    alerts.clear()
+    dagster.stored["ferry"] = _setting("5 5 * * *", 2)
+    dagster.broken = True
+    attempts = []
+    for now in range(recovered_at + 60, recovered_at + 2000, 60):
+        before = dagster.reloads
+        await applier.reconcile()
+        if dagster.reloads > before:
+            attempts.append(now - recovered_at)
+    assert attempts == [180, 420, 900, 1860]
+    assert alerts == [recovered_at + 900]
+
+
+@pytest.mark.anyio
 async def test_invalid_saved_value_is_not_retried() -> None:
     dagster = FakeDagster()
     dagster.stored["ferry"] = _setting("* * * * *", 4)

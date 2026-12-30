@@ -695,36 +695,40 @@ class ScheduleApplier:
             setting = settings.get(name)
             if setting is not None and not setting.applied:
                 await self._mark(name, setting.revision, item.cron)
+        # 직접 반영과 재시도 모두 성공한 순간부터 다음 장애를 독립적으로 센다.
+        if not retry:
+            self._since, self._failures, self._next, self._alerted = None, 0, 0.0, False
         return retry, invalid
 
     async def reconcile(self) -> None:
         """1분마다 부른다. 2분 넘게 어긋나 있으면 다시 읽고, 세 번 실패하면 한 번 알린다."""
-        now = self._clock()
-        try:
-            async with self._lock:
+        async with self._lock:
+            now = self._clock()
+            try:
                 waiting, _ = await self._compare()
-        except ScheduleReloadError:
-            waiting = [self._location]
-        if not waiting:
-            self._since, self._failures, self._next, self._alerted = None, 0, 0.0, False
-            return
-        if self._since is None:
-            self._since = now
-        if now - self._since < 120 or now < self._next:
-            return
-        try:
-            async with self._lock:
+            except ScheduleReloadError:
+                waiting = [self._location]
+            if not waiting:
+                return
+            if self._since is None:
+                self._since = now
+            if now - self._since < 120 or now < self._next:
+                return
+            try:
                 waiting = await self._reload(retry_only=True)
-        except GraphQLShapeError:
-            raise
-        except Exception:  # noqa: BLE001 - 다음 차례에 다시 시도한다. 원문에는 내부 주소가 있을 수 있다.
-            pass
-        if waiting:
+            except GraphQLShapeError:
+                raise
+            except Exception:  # noqa: BLE001 - 다음 차례에 재시도한다. 원문에는 내부 주소가 있을 수 있다.
+                pass
+            if not waiting:
+                return
             self._failures += 1
-            self._next = now + min(120 * 2**self._failures, 3600)
-            if self._failures >= 3 and not self._alerted and self._on_failure is not None:
-                self._alerted = True
-                await self._on_failure(self._location)
+            self._next = now + min(120 * 2**min(self._failures, 5), 3600)
+            if self._failures < 3 or self._alerted or self._on_failure is None:
+                return
+            self._alerted = True
+            notify = self._on_failure
+        await notify(self._location)
 
 
 class ScheduleReloadError(RuntimeError):
