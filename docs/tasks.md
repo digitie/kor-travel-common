@@ -2,7 +2,7 @@
 
 이 원장은 열린 task의 요약과 선행 관계를 관리한다. 수용 기준과 검증 기록은 상세 파일, 바로 다음에 할 일은 [resume](resume.md)이 정본이다. 작성 문법은 [task 규칙](tasks-rule.md)을 따른다.
 
-총 190개의 상세 작업이 있다. 완료하거나 종료한 170개는 [완료 원장](tasks-done.md)에 있고 열린 20개는 아래 표에 있다.
+총 190개의 상세 작업이 있다. 완료하거나 종료한 171개는 [완료 원장](tasks-done.md)에 있고 열린 19개는 아래 표에 있다.
 
 2026-12-25에 열린 할 일 전부를 공용 코드와 여덟 앱의 main에 대조했다. 끝났거나 다른 방법으로 대신한 99개를 닫았고, 까닭은 각 상세 파일의 "종료" 절에 적었다.
 
@@ -44,5 +44,4 @@
 
 | Task | 상태 | 우선순위 | 제목 | 선행 |
 |---|---|---|---|---|
-| [T-502](tasks/T-502-gate-promotion-enforce-fail.md) | IN_PROGRESS | P2 | gate 승격: `check_versions`·`kt_contrast`·`ux_lint`를 소비자별 2회 green 후 `enforce: fail`(common PR) + 승격 절차 runbook | T-403, T-103 |
 | [T-482b](tasks/T-482b-transport-retry-sensor-for-jobs.md) | IN_PROGRESS | P3 | transport-dagster: job별 재시도 sensor 3개를 다중 job sensor 1개로 | 없음 |
