@@ -240,6 +240,13 @@ const railModules = {
 };
 
 const railAliases = [
+  [shellImport + ' const panels = Object.freeze({ Mobile: Shell }); const M = panels.Mobile;', "M"],
+  [shellImport + ' const registry = {Main: Shell, Debug: 1}; const { Debug, ...Other } = registry;', "Other.Main"],
+  [shellImport + ' const { Debug: omit, ...Other } = Object.freeze({ Main: Shell, Debug: 1 });', "Other.Main"],
+  [shellImport + ' const [M] = [Shell] as const;', "M"],
+  [shellImport + ' const [, ...rest] = [Other, Shell] as const; const [M] = rest;', "M"],
+  [shellImport + ' const pair = [Other, Shell] as const; const [, M] = pair;', "M"],
+  [shellImport + ' const pair = [Other, Shell] as const; const M = pair[1];', "M"],
   ['import * as UI from "@kor-travel/ui"; const { AdminShell: M } = UI;', "M"],
   ['import * as UI from "@kor-travel/ui/admin-shell"; const { AdminShell } = UI;', "AdminShell"],
   ['import * as UI from "@kor-travel/ui"; const NS = UI;', "NS.AdminShell"],
@@ -257,6 +264,11 @@ const railAliases = [
 test("공용 셸의 구조 분해·객체 필드·재내보내기를 단독으로도 인식한다", t => {
   const samples = Object.fromEntries(railAliases.map(([setup, tag], i) =>
     [`alias-${i}.tsx`, `${setup}\nconst view = <${tag} railService="geo" />;`]));
+  for (const [i, [setup, tag]] of railAliases.entries()) {
+    samples[`valid-pair-${i}.tsx`] = `import { AdminShell as Valid } from "@kor-travel/ui";
+      ${setup}
+      const view = mobile ? <${tag} railService="geo" /> : <Valid railService="geo" />;`;
+  }
   samples["unrelated.tsx"] = `${shellImport}
     import { LocalShell } from "./other";
     import * as Other from "other";
@@ -271,8 +283,8 @@ test("같은 파일의 정상 셸이 다른 분기의 서비스·색조·누락 
   for (const [i, [setup, tag]] of railAliases.entries()) {
     const invalid = ['railService="map"', 'railService="geo" railTone="surface"', ""];
     for (const [j, props] of invalid.entries()) {
-      samples[`mixed-${i}-${j}.tsx`] = `${shellImport}\n${setup}
-        const view = mobile ? <${tag} ${props} /> : <Shell railService="geo" />;`;
+      samples[`mixed-${i}-${j}.tsx`] = `import { AdminShell as Valid } from "@kor-travel/ui";\n${setup}
+        const view = mobile ? <${tag} ${props} /> : <Valid railService="geo" />;`;
     }
   }
   const result = checkRail(t, samples, railModules);
@@ -326,6 +338,11 @@ test("동적으로 선택하거나 감싼 셸 후보는 다른 정상 셸과 섞
 test("타입 전용 재내보내기나 타입 단언만으로 셸의 출처를 인정하지 않는다", t => {
   const samples = {
     "typed.tsx": 'import { M } from "./type-only"; <M railService="geo" />',
+    "shadow-freeze.tsx": `${shellImport} function page(Object) {
+      const panels = Object.freeze({ Mobile: Shell });
+      const M = panels.Mobile;
+      return <M railService="geo" />;
+    }`,
     "assertion.tsx": `${shellImport} const M = Other as typeof Shell; <M railService="geo" />`,
   };
   const result = checkRail(t, samples, {
@@ -333,4 +350,38 @@ test("타입 전용 재내보내기나 타입 단언만으로 셸의 출처를 �
   });
   assert.equal(result.status, 1, result.stderr);
   for (const name of Object.keys(samples)) assert.ok(result.stderr.includes(name + "에서"), result.stderr);
+});
+
+test("논리 선택식의 양쪽에 있는 공용 셸 후보는 정상 분기와 별도로 진단한다", t => {
+  const samples = {};
+  const choices = ["override ?? Shell", "override || Shell", "enabled && Shell",
+    "Shell ?? override", "Shell || override", "Shell && override", "(override ?? fallback) || Shell"];
+  for (const [i, choice] of choices.entries()) {
+    const props = ['railService="map"', 'railService="geo" railTone="surface"', "", 'railService="geo"'];
+    for (const [j, attr] of props.entries()) {
+      samples[`logical-${i}-${j}.tsx`] = `${shellImport}
+        function Page({ mobile, override, enabled, fallback }) {
+          const Mobile = ${choice};
+          return mobile ? <Mobile ${attr} /> : <Shell railService="geo" />;
+        }`;
+    }
+  }
+  const result = checkRail(t, samples);
+  const missing = Object.keys(samples).filter(name => !result.stderr.includes(name + ":4 동적으로"));
+  assert.deepEqual(missing, []);
+  assert.equal(result.status, 1, result.stderr);
+});
+
+test("타사 태그와 나머지 객체에서 이미 꺼낸 키는 셸 후보에 포함하지 않는다", t => {
+  const result = checkRail(t, {
+    "unrelated.tsx": `${shellImport}
+      import { AdminShell } from "other";
+      const { Main: removed, ...rest } = { Main: Shell, Alt: AdminShell };
+      const A = rest[key];
+      const B = override ?? AdminShell;
+      const [C] = [AdminShell, Shell] as const;
+      const Panels = Object.freeze({ Mobile: AdminShell });
+      const view = <><A/><B/><C/><Panels.Mobile/><Shell railService="geo" /></>;`,
+  });
+  assert.equal(result.status, 0, result.stderr);
 });

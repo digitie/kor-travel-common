@@ -80,18 +80,37 @@ function propertyName(name) {
   if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression)) return name.expression.text;
 }
 
+const logicalChoices = new Set([
+  ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken,
+]);
+
 // 태그에서 모듈까지 거꾸로 따라간다. 타입 단언이나 동명의 다른 컴포넌트는
 // 셸의 근거가 아니다. 분기 등으로 셸일 가능성만 확인되면 별도로 거부한다.
 function shellOrigin(tag, checker, marker) {
   const active = new Set();
-  function member(object, key) {
+  function member(object, key, excluded = []) {
     if (!object || isCandidate(object) || active.has(object)) return;
+    if (key !== undefined && excluded.includes(key)) return;
     active.add(object);
     try {
+      // 나머지 객체에서는 구조 분해로 꺼낸 원래 키를 제외한다.
+      if (object.omitted) {
+        const value = member(object.source, key, [...excluded, ...object.omitted]);
+        return object.omitted.includes(undefined) && isCandidate(value) ? "uncertain" : value;
+      }
+      if (object.tuple) {
+        const fixed = !object.tuple.some(ts.isSpreadElement);
+        if (fixed && key !== undefined) {
+          if (/^(0|[1-9][0-9]*)$/.test(key)) return trace(object.tuple[Number(key)]);
+          return;
+        }
+        if (object.tuple.some(item => isCandidate(trace(item)))) return "uncertain";
+        return;
+      }
       // 계산한 키는 가능한 셸을 놓치지 않되 특정 필드로 확정하지 않는다.
       if (object.declarations) {
         for (const item of checker.getExportsOfModule(object)) {
-          if (key !== undefined && item.name !== key) continue;
+          if (excluded.includes(item.name) || (key !== undefined && item.name !== key)) continue;
           const value = origin(runtimeSymbol(checker, item));
           if (key !== undefined) return value;
           if (isCandidate(value)) return "uncertain";
@@ -102,11 +121,12 @@ function shellOrigin(tag, checker, marker) {
       let ambiguous = key === undefined;
       for (const prop of object.properties) {
         if (ts.isSpreadAssignment(prop)) {
-          if (isCandidate(member(trace(prop.expression), key))) return "uncertain";
+          if (isCandidate(member(trace(prop.expression), key, excluded))) return "uncertain";
           ambiguous = true;
           continue;
         }
         const name = propertyName(prop.name);
+        if (name !== undefined && excluded.includes(name)) continue;
         if (key !== undefined && name !== undefined && name !== key) continue;
         if (name === undefined || result) ambiguous = true;
         const value = ts.isShorthandPropertyAssignment(prop) ? trace(prop.name) : trace(prop.initializer);
@@ -119,13 +139,22 @@ function shellOrigin(tag, checker, marker) {
     }
   }
   function destructured(decl) {
-    if (!ts.isObjectBindingPattern(decl.parent)) return;
-    const owner = decl.parent.parent;
+    const pattern = decl.parent;
+    const owner = pattern.parent;
     const object = ts.isBindingElement(owner) ? destructured(owner)
       : ts.isVariableDeclaration(owner) ? trace(owner.initializer) : undefined;
-    const value = member(object, propertyName(decl.propertyName ?? decl.name));
     if (isCandidate(trace(decl.initializer))) return "uncertain";
-    return value;
+    if (ts.isArrayBindingPattern(pattern)) {
+      const index = pattern.elements.indexOf(decl);
+      if (!decl.dotDotDotToken) return member(object, String(index));
+      if (object?.tuple && !object.tuple.some(ts.isSpreadElement)) return { tuple: object.tuple.slice(index) };
+      return;
+    }
+    if (decl.dotDotDotToken) {
+      const omitted = pattern.elements.slice(0, -1).map(item => propertyName(item.propertyName ?? item.name));
+      return { source: object, omitted };
+    }
+    return member(object, propertyName(decl.propertyName ?? decl.name));
   }
   function origin(symbol) {
     if (!symbol) return;
@@ -153,14 +182,26 @@ function shellOrigin(tag, checker, marker) {
         return origin(binding(checker, expr));
       }
       if (ts.isObjectLiteralExpression(expr)) return expr;
+      if (ts.isArrayLiteralExpression(expr)) return { tuple: expr.elements };
       if (ts.isPropertyAccessExpression(expr)) return member(trace(expr.expression), expr.name.text);
       if (ts.isElementAccessExpression(expr)) {
         const arg = unwrap(expr.argumentExpression);
-        return member(trace(expr.expression), ts.isStringLiteralLike(arg) ? arg.text : undefined);
+        return member(trace(expr.expression), ts.isStringLiteralLike(arg) || ts.isNumericLiteral(arg) ? arg.text : undefined);
       }
       if (ts.isConditionalExpression(expr)
           && [expr.whenTrue, expr.whenFalse].some(branch => isCandidate(trace(branch)))) return "uncertain";
-      if (ts.isCallExpression(expr) && expr.arguments.some(arg => isCandidate(trace(arg)))) return "uncertain";
+      if (ts.isBinaryExpression(expr) && logicalChoices.has(expr.operatorToken.kind)
+          && [expr.left, expr.right].some(branch => isCandidate(trace(branch)))) return "uncertain";
+      if (ts.isCallExpression(expr)) {
+        const callee = expr.expression;
+        // 지역 변수로 가린 Object와 임의의 함수 호출은 동결된 목록으로 보지 않는다.
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === "freeze"
+            && ts.isIdentifier(callee.expression) && callee.expression.text === "Object"
+            && !checker.getSymbolAtLocation(callee.expression) && expr.arguments.length === 1) {
+          return trace(expr.arguments[0]);
+        }
+        if (expr.arguments.some(arg => isCandidate(trace(arg)))) return "uncertain";
+      }
     } finally {
       active.delete(expr);
     }
