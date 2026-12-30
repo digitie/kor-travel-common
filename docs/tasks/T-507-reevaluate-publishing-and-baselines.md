@@ -10,7 +10,7 @@
 
 [12월 재평가](../plan/reevaluation-2026-12.md)에 공개 자료, 7개 항목의 판정, [월간 확인 절차](../plan/reevaluation-2026-12.md#월간-이미지와-actions-확인)와 앱 8곳의 현행 기준 검사 결과를 기록했다. 아래 9월 및 12월 22일 기록은 당시 계획이다. 현재 airport 예외는 없고 TypeScript 7은 두 린트 도구의 peer 상한 때문에 보류한다. 계정별 Renovate 권한은 확인하지 못했다.
 
-이번 작업은 고정값을 변경하지 않는다. 레지스트리 변경 후의 소비자 재검사, 독립 리뷰 두 건과 변경 기록은 남아 있다. 실제 레지스트리에서 하한과 권고, TypeScript 상한 및 옛 예외의 부재를 [회귀 시험](../../tests/test_check_versions.py)으로 확인했다.
+이번 작업은 고정값을 변경하지 않는다. 독립 리뷰와 Forest 정책 변경 후 소비자 재검사를 마쳤다. 버전 변경을 보류한 도구는 다음 갱신에서 다시 확인한다. 실제 레지스트리에서 하한과 권고, TypeScript 상한 및 옛 예외의 부재를 [회귀 시험](../../tests/test_check_versions.py)으로 확인했다.
 
 ## 목표
 
@@ -113,3 +113,5 @@ python3 -B -X utf8 tools/validate_plan.py
 ## 2026-12-30 추가 확인 (PR #377)
 
 [정책 검증 보완](https://github.com/digitie/kor-travel-common/pull/376)에서 Forest와 Transport의 여러 줄 checkout 경로를 확인했다. 정적 경로만 허용하며 다른 단계와 동적 입력은 거부한다. 검사기 단위 시험 129건이 통과했다. 앱 8개씩 두 묶음의 전체 보고 16회에서 하한 미달과 만료 예외가 없었다. 권장값 경고는 제외하지 않았다. Renovate 권한과 TypeScript 7 호환성은 기존 재평가 기준을 유지한다.
+
+[독립 검토 두 건과 앱별 근거](../reviews/adversarial/2026-12-30-version-audit.md)를 연결했다. 권장값을 그대로 둔다. 기존 권한으로는 Renovate 설치 가능 여부를 확인할 수 없어 보류한다.

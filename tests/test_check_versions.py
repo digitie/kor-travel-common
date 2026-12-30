@@ -2002,10 +2002,20 @@ jobs:
         """실제 레지스트리에서 권고값과 호환 하한을 구분하고 옛 airport 예외가 되살아나지 않게 한다."""
         registry = CV.Registry.load(SCRIPT.parents[1] / "versions.json")
         checker = CV.Checker(registry, "kor-travel-airport", CV.date(2026, 12, 30))
-        for key in ("node", "vitest", "@tanstack/react-table", "lucide-react", "mypy", "typescript"):
+        # T-507에서 검토한 숫자를 레지스트리와 독립적으로 대조한다.
+        expected = {
+            "node": ("22.12", "26.15.1"),
+            "vitest": ("4.1", "5.1.2"),
+            "@tanstack/react-table": ("8.21", "9.3.5"),
+            "lucide-react": (None, "1.95.0"),
+            "mypy": ("1.13", "2.3"),
+            "typescript": ("5.9", "6.0.3"),
+        }
+        for key, (minimum, recommended) in expected.items():
             axis = registry.axes[key]
             with self.subTest(key=key):
-                approved = CV.parse_version(axis["recommended"])
+                self.assertEqual((axis.get("floor"), axis["recommended"]), (minimum, recommended))
+                approved = CV.parse_version(recommended)
                 self.assertEqual(checker.judge(key, approved)[0], "OK")
                 if axis.get("floor"):
                     floor = CV.parse_version(axis["floor"])

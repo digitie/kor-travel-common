@@ -20,6 +20,8 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-30 | FULL | [버전 재평가](adversarial/2026-12-30-version-audit.md) | A 정책과 소비 앱 / B 호환성 | 집계와 회귀 시험 보강, 버전 유지 |
+| 2026-12-30 | FULL | [Forest 의존성 승격](adversarial/2026-12-30-forest-gate.md) | A 정책과 오류 대조군 / B 호환성과 실행 이력 | 한 줄 일치, 기록 지적 2건 반영 |
 | 2026-12-26 | FULL | [UI·tokens·toast 1.16.0 #366 후속](adversarial/2026-12-26-ui-1160-366-02.md) `a1201ded` | A 동작 계약 / B 단추 노출·접근성 | A PASS / B PASS · 잔여 차단 없음 |
 | 2026-12-26 | FULL | [UI·tokens·toast 1.16.0 #366](adversarial/2026-12-26-ui-1160-366.md) | A 승인 / B P2 승인 보류 | `7b99b2c0` · B-1 수정 후 재검토 |
 | 2026-12-26 | FULL | [UI·tokens·toast 1.15.1 #363](adversarial/2026-12-26-ui-1151-363.md) | A 약속·손짓·버전 / B 화면·접근성 | PASS |

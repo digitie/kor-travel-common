@@ -78,8 +78,12 @@ Concierge #354의 320px·390px 회귀 시험에서 구역 이동 버튼 네 개�
 - [x] **쓰던 내용이 있는 창.** [세 엔진 시험](T-227-back-dismiss-detail-sheet.md)에서 확인 창 직후 30·180ms 뒤에도 입력을 보존하고 다시 확인한다.
 - [ ] **창을 닫은 직후의 뒤로 가기:** 닫은 창의 방문 기록을 지우는 약 20ms 동안 뒤로 가기가 오면 한 단계 덜 돌아갈 수 있다. PinVi의 CI에서 한 번 보았고 아직 재현하지 않았다. 위 항목과 함께 확인한다. 브라우저 시험은 기록이 정리된 뒤 뒤로 가야 한다.
 - [x] **서버 중계의 경로 검증**. 2026-12-30 Map UUID, Geo 콜론 구분 ID, 한글과 공백을 대조했다. 경로를 한 번 풀고도 다시 해석할 수 있는 `%HH`가 남거나 유니코드가 깨진 요청은 기존의 거절 응답으로 통일했다. 수정 전 6개 실패, 수정 후 관리자 중계 시험 45개 통과.
-- [ ] **Tailwind 설정 파일:** PinVi, Geo, Concierge의 CSS가 아직 `@config`로 `tailwind.config`를 읽는다. `@theme`으로 옮기고 파일을 지운다([T-421](T-421-pinvi-admin-tokens.md), [T-441](T-441-geo-theme-unify-tokens.md), [T-453](T-453-concierge-theme-tokens.md)에서 옮김). 옮기기 전과 후의 화면이 같아야 한다.
+- [x] **Tailwind 설정 파일:** PinVi, Geo, Concierge의 CSS를 `@config`에서 `@theme`으로 옮기고 `tailwind.config`를 지웠다([T-421](T-421-pinvi-admin-tokens.md), [T-441](T-441-geo-theme-unify-tokens.md), [T-453](T-453-concierge-theme-tokens.md)에서 옮김). 옮기기 전과 후의 화면이 같아야 한다.
 
 ## 2026-12-30 추가 확인 (PR #377)
 
 닫기 직후의 기록 이동은 Chromium 자동 시험에서 통과했으나 Firefox·WebKit에서 빠른 이동을 합치는 동작이 남아 있다. 이전 브랜치와 태그는 앱의 main과 열린 PR 참조를 함께 대조하기 전까지 유지한다.
+
+## 2026-12-30 스타일 전환 대조
+
+[Pinvi #1003](https://github.com/digitie/pinvi/pull/1003), [Geo #745](https://github.com/digitie/kor-travel-geo/pull/745), [Concierge #381](https://github.com/digitie/kor-travel-concierge/pull/381)에서 추적 CSS의 @config와 tailwind.config 파일은 각각 0개이고 세 앱의 globals.css에 @theme 선언이 있다. 세 PR의 빌드가 성공했다. 과거 이음 참조는 지우지 않았다.

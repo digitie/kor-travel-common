@@ -99,13 +99,14 @@ python3 -B -X utf8 tools/validate_plan.py
 - [x] 전체 검사에서 색 변수를 정하는 줄을 빼는 길을 정한다. 같은 파일의 화면 규칙은 계속 검사한다.
 - [x] geo, weather, concierge의 CI에 공용 채택 검사를 붙인다. 세 앱의 main CI에서 `policy / check`의 "공통 적용"이 도는 것을 확인했다.
 - [x] 앱 배포가 모두 끝난 뒤 forest부터 CI 실행 두 번을 확인하고 승격 PR을 만든다.
-- [ ] forest가 다음 채택 PR에서 common 커밋을 올린 뒤, `warn`으로 두 번 이어서 통과하면 `fail`로 올린다.
+- [x] forest가 다음 채택 PR에서 common 커밋을 올린 뒤, `warn`으로 두 번 이어서 통과하면 `fail`로 올린다.
 
 ## 승격 기록
 
 | 앱 | 단계 | CI 실행 1 | CI 실행 2 | 올린 뒤의 CI |
 |---|---|---|---|---|
-| forest | `report` → `warn` | [`e32514ff`](https://github.com/digitie/kor-travel-forest/actions/runs/51830065641) | [`9805aca1`](https://github.com/digitie/kor-travel-forest/actions/runs/51832934283) | NOT_RUN(앱의 다음 채택 PR) |
+| forest | `report` → `warn` | [`e32514ff`](https://github.com/digitie/kor-travel-forest/actions/runs/51830065641) | [`9805aca1`](https://github.com/digitie/kor-travel-forest/actions/runs/51832934283) | [#62](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402) |
+| forest | `warn` → `fail` | [#62](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402) | [#63](https://github.com/digitie/kor-travel-forest/actions/runs/52654867278/job/162948779231) | 새 정책 채택 뒤 확인 |
 
 두 커밋은 내용이 다르고, 사이의 [`c09d5e3d`](https://github.com/digitie/kor-travel-forest/actions/runs/51831640245)도 통과했다. 세 실행 모두 잠금 파일 세 개에서 막을 것이 0이다. `9805aca1`의 세 잠금 파일은 `--mode fail`로도 통과했고, 화면 규칙의 전체 검사는 색을 정하는 파일에서만 나온다.
 
@@ -115,4 +116,4 @@ python3 -B -X utf8 tools/validate_plan.py
 
 ## 2026-12-30 추가 확인 (PR #377)
 
-Forest 승격 기록의 마지막 칸을 [#62 후속 채택 성공, backend mode=warn](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402)으로 갱신한다. npm 2개는 기존 fail 모드다. 현행 잠금 파일 3개를 지정한 fail 검사는 종료 0이다. 첫 warn 근거만 확보했다. 현 단계 연속 두 실행의 무위반, Common 승격 PR, 승격 뒤 소비자 fail 성공을 별도로 남긴다. 대비·UX는 적용 범위와 신규 위반 증거를 따로 확인한다.
+Forest의 Python 잠금 검사를 warn → fail로 올린다. [#62](https://github.com/digitie/kor-travel-forest/actions/runs/51911781974/job/160498505402)와 [#63](https://github.com/digitie/kor-travel-forest/actions/runs/52654867278/job/162948779231)는 서로 다른 트리이며 각 실행에서 차단 대상과 만료 예외가 0건이다. 병합본은 중복으로 세지 않았다. 관리자 npm, 공개 웹 npm, Python 잠금은 각각 강제 모드에서 종료 0이다. npm은 이미 fail이다. 승격 후 CI는 Forest에서 새 정책을 채택한 뒤 확인한다. [두 검토 원문과 조치](../reviews/adversarial/2026-12-30-forest-gate.md)를 남겼다.

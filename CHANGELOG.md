@@ -1,3 +1,8 @@
+## 다음 적용
+
+- Forest의 Python 의존성 위반을 경고에서 실패로 올린다. 앱에서 새 정책 커밋을 채택하는 날부터 적용한다. [승격 근거](docs/tasks/T-502-gate-promotion-enforce-fail.md#승격-기록)
+- 관리 메뉴의 별칭과 분기별 설정을 검사한다. [버전 재평가](docs/reviews/adversarial/2026-12-30-version-audit.md) 후 여섯 도구의 권장값과 호환 하한을 고정된 시험값과 대조한다. 권장값 자체는 유지한다.
+
 ## UI · tokens · toast 1.18.0 · Python 1.19.0 후보
 
 직전 정식 버전은 화면 1.15.1, Python 1.17.0이다. 중간 후보는 통합해 발행한다.
