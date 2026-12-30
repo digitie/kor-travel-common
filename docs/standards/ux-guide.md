@@ -200,12 +200,12 @@
 | P7 | `aria-(disabled\|busy):opacity-` | root 흐림 | 라벨 자식 래퍼 `opacity-55` | UX-G9.2 |
 | P8 | `\bwindow\.confirm\b\|(^\|[^.\w])confirm\(` | 브라우저 확인 대화상자. 훅의 결과나 함수 매개변수로 받은 `confirm`은 뺀다 | 공용 확인 다이얼로그 | UX-G4.6 |
 
-아래는 경고다. 결과의 `warnings`에 따로 적고 실패로 세지 않으며 baseline에도 넣지 않는다. `--base`를 주면 새로 더한 줄의 것만 적는다. MDX는 보지 않는다.
+W1~W6은 기본 보고에서 `warnings`에 표시한다. `--base`는 추가 행을, `--fail-new` 단독 실행은 전체를 P 규칙처럼 `findings`에 넣어 검사한다. 기한이 있는 baseline과 외부 코드 표시는 같은 기준을 따른다. MDX는 보지 않는다.
 
 | ID | 잡는 것 | 잡지 않는 것 | 대체 | 관련 규칙 |
 |---|---|---|---|---|
 | W1 | CSS의 12px(0.75rem) 미만 `font-size`와 `font` | `em`, `%`, 변수로 적은 크기 | 12px 이상의 크기 토큰 | UX-G9.6 |
-| W2 | `uppercase`, `tracking-wide`~`widest`, CSS의 `text-transform: uppercase`와 0보다 큰 `letter-spacing` | 음수 자간. 영문만 적는 자리인지는 사람이 본다 | 지우고 굵기와 색으로 가른다 | UX-G9.5 |
+| W2 | `uppercase`, `tracking-wide`~`widest`, CSS의 `text-transform: uppercase`와 0보다 큰 `letter-spacing` | 음수 자간, input과 Input의 코드 표기. 영문만 적는 자리인지는 사람이 본다 | 지우고 굵기와 색으로 가른다 | UX-G9.5 |
 | W3 | 같은 파일에 대신할 초점 모양이 없는 `outline: none` | 초점 때 외곽선, 테두리, 그림자, 바탕을 바꾸는 규칙이 같은 파일에 있는 것 | 2px 외곽선 | UX-G9.1 |
 | W4 | `animate-spin`과 함께 적은 `motion-reduce:animate-none`, `motion-safe:animate-spin` | 자리표시(skeleton)를 멈추는 것 | 지운다. 스피너는 계속 돈다 | UX-G9.3 |
 | W5 | 화면 어디에도 `viewport-fit=cover`가 없는데 쓴 `safe-area-inset-*`(파일마다 한 번) | `--root` 없이 일부 파일만 볼 때 | `viewport`에 `viewportFit: "cover"` | RW-6 |

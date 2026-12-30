@@ -96,6 +96,12 @@ class GateShapeTests(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertTrue(self.problems(old, new))
 
+    def test_live_skip_requires_dispatch_condition(self):
+        text = CI.replace("  live-e2e:", "  manual-e2e:").replace("backend-tests", "live-e2e").replace("backend", "live")
+        self.assertIn("live-e2e", "".join(policy.check_gate(text, [])))
+        text = text.replace("      live: ${{ steps.scope.outputs.live }}", "      live: ${{ github.event_name == 'workflow_dispatch' }}\n")
+        self.assertNotIn("live-e2e는", "".join(policy.check_gate(text, [])))
+
     def test_skippable_names_the_output_the_job_looks_at(self):
         for old, new in (("            backend-tests: backend\n", "            backend-tests: backend, image\n"),
                          ("            backend-tests: backend\n", "            backend-tests: image\n"),

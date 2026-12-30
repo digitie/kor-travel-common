@@ -17,6 +17,9 @@ runs:
   steps:
     - shell: bash
       env:
+        GATE_PR: ${{ github.event_name == 'pull_request' && github.job == 'gate' }}
+        GATE_BASE: ${{ github.base_ref }}
+        GATE_DEFAULT: ${{ github.event.repository.default_branch }}
         NEEDS: ${{ inputs.needs }}
         SKIPPABLE: ${{ inputs.skippable }}
       run: python3 -IB -X utf8 "$GITHUB_ACTION_PATH/../../../tools/gate.py"

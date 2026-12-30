@@ -26,6 +26,22 @@ class GateTests(unittest.TestCase):
     def passes(self, state, skippable=SKIP):
         return all(passed for _, passed, _ in gate.judge(state, skippable))
 
+    def test_stacked_pr_refuses_changed_path_skips(self):
+        for base, default, expected in (("main", "main", 0), ("next", "main", 1),
+                                        ("Main", "main", 1), ("", "", 1), ("main", "", 1)):
+            with self.subTest(base=base, default=default), mock.patch.dict(
+                os.environ, dict(NEEDS=json.dumps(needs("skipped")), SKIPPABLE="backend: backend",
+                                 GATE_PR="true", GATE_BASE=base, GATE_DEFAULT=default), clear=True
+            ), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(gate.main(), expected)
+
+    def test_stacked_pr_permits_only_declared_manual_live_job(self):
+        state = needs(**{"live-e2e": {"result": "skipped"}})
+        state["changes"]["outputs"]["live"] = "false"
+        for output, expected in (("live", True), ("backend", False)):
+            rows = gate.judge(state, {"live-e2e": [output]}, stacked=True)
+            self.assertEqual(all(ok for _, ok, _ in rows), expected)
+
     def test_success_passes_even_if_scope_said_not_needed(self):
         self.assertTrue(self.passes(needs("success", value="true")))
         self.assertTrue(self.passes(needs("success", value="false")))
@@ -77,6 +93,9 @@ class GateTests(unittest.TestCase):
   steps:
     - shell: bash
       env:
+        GATE_PR: ${{ github.event_name == 'pull_request' && github.job == 'gate' }}
+        GATE_BASE: ${{ github.base_ref }}
+        GATE_DEFAULT: ${{ github.event.repository.default_branch }}
         NEEDS: ${{ inputs.needs }}
         SKIPPABLE: ${{ inputs.skippable }}
       run: python3 -IB -X utf8 "$GITHUB_ACTION_PATH/../../../tools/gate.py"

@@ -7,6 +7,7 @@
 ## 1. 목표와 기준
 
 - 짧은 정책 검사는 공용 `policy-check.yml` 하나로, 필수 검사의 판정은 공용 action `gate` 하나로 맞춘다([ADR-027](../adr/027-single-gate-required-check.md)). lint, 시험, 빌드는 앱마다 달라 앱의 workflow에 둔다(§3.4).
+- 다른 브랜치를 대상으로 쌓은 PR은 전체 시험을 실행한다. 필수 검사 gate는 기본 브랜치가 확인되지 않은 PR의 범위 축소를 거부한다. 수동 실행에서만 켜는 Transport 운영 시험 live-e2e의 조건은 policy가 별도로 검사한다.
 - 권한, 시간 제한, runner, action의 고정 방법은 §4를 모든 저장소가 따른다.
 - 포트의 정본은 Manager의 `docs/ports.md` 하나다. 이 문서는 규칙만 인용하고 앱별 값을 옮기지 않는다.
 - 운영 호스트·자격증명은 문서에 넣지 않는다. common 전체 트리는 prod 도메인/IP redaction 대상이다.
