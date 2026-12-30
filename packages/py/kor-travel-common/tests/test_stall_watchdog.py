@@ -14,9 +14,11 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
+from kortravelcommon.stall import StallClock, format_stall_alert
 from kortravelcommon.stall_watchdog import (
     ActivityMarker,
     stall_watchdog,
@@ -211,3 +213,29 @@ def test_watchdog_failure_does_not_fail_the_block() -> None:
         return "done"
 
     assert asyncio.run(scenario()) == "done"
+
+
+@pytest.mark.parametrize("first", [-1e12, -1e308, 1e308])
+def test_stall_alert_outside_utc_range_is_one_line(first):
+    clock = StallClock("recovery", first, "A\nB")
+    assert format_stall_alert("STALLED", clock, 1e308) == (
+        "STALLED key=recovery first_failed_at=unknown stalled_seconds=unknown last_failure=A B"
+    )
+
+
+@pytest.mark.parametrize("now", [float("nan"), float("inf"), -float("inf")])
+def test_stall_alert_still_validates_now_outside_utc_range(now):
+    with pytest.raises(ValueError, match="now"):
+        format_stall_alert("STALLED", StallClock("recovery", -1e12, "Timeout"), now)
+
+
+def test_stall_alert_only_handles_timestamp_range_errors() -> None:
+    clock = StallClock("recovery", -1e12, "Timeout")
+    with patch("kortravelcommon.stall.datetime") as dates:
+        dates.fromtimestamp.side_effect = OSError
+        assert "first_failed_at=unknown stalled_seconds=unknown" in format_stall_alert(
+            "STALLED", clock, 15
+        )
+        dates.fromtimestamp.side_effect = RuntimeError
+        with pytest.raises(RuntimeError):
+            format_stall_alert("STALLED", clock, 15)
