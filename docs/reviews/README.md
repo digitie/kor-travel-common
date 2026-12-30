@@ -20,6 +20,8 @@
 
 | 날짜 | 종류 | 기준선·범위 | 리뷰어 | 결과 |
 |---|---|---|---|---|
+| 2026-12-30 | POST_FIX_REVIEW | [외부 키 권한 및 출처 재검토](adversarial/2026-12-30-key-policy-schedule-02.md) | 일정·권한 / 인증·배포 | 두 검토 통과 |
+| 2026-12-30 | FULL | [수집 일정 편집과 여섯 앱 외부 키](adversarial/2026-12-30-key-policy-schedule.md) | 일정·권한 / 인증·배포 | 일정 통과, 키 수정 필요 |
 | 2026-12-30 | POST_FIX_REVIEW | [버전 재평가 보완](adversarial/2026-12-30-version-audit-02.md) | 정책 / 호환성 | 두 검토 통과 |
 | 2026-12-30 | FULL | [버전 재평가](adversarial/2026-12-30-version-audit.md) | A 정책과 소비 앱 / B 호환성 | 집계와 회귀 시험 보강, 버전 유지 |
 | 2026-12-30 | FULL | [Forest 의존성 승격](adversarial/2026-12-30-forest-gate.md) | A 정책과 오류 대조군 / B 호환성과 실행 이력 | 한 줄 일치, 기록 지적 2건 반영 |
