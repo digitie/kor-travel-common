@@ -599,3 +599,48 @@ def test_wrong_transport_gateway_preserves_state(clients, provider, app):
     assert not provider.requests
     result = client.get(CALLBACK, params=params, headers=gateway(app))
     assert result.headers["location"].startswith(destination(app) + "map_code=")
+
+
+@pytest.mark.parametrize("remember", [True, False])
+def test_android_native_account_and_single_use(clients, provider, cluster, monkeypatch, remember):
+    from kortravelcommon.service_login import native
+    from kortravelcommon.service_login.google import Identity
+
+    android = clients[ANDROID]
+    root = "/map-auth/fuel-android/"
+    client = clients["fuel"]
+    login(client, "fuel", ticket(client, provider, "fuel"))
+    for app in ORIGINS:
+        failure(
+            clients[app].post(
+                f"/map-auth/{app}/native-start", headers=origin(app), json={"remember_me": remember}
+            )
+        )
+    response = android.post(root + "native-start", json={"remember_me": remember})
+    assert response.status_code == 200
+    start_data = response.json()
+    assert start_data["client_id"] == "transport.example.com"
+    calls = []
+
+    async def identity(value, *, client_id, nonce):
+        calls.append(1)
+        assert value == "synthetic" and client_id == start_data["client_id"]
+        assert nonce == start_data["nonce"]
+        return Identity("test-sub", "user@example.com")
+
+    monkeypatch.setattr(native, "verify_google_id_token", identity)
+    body = dict(nonce=start_data["nonce"], id_token="synthetic")
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(lambda _: android.post(root + "native-exchange", json=body), range(2))
+        )
+    assert sorted(r.status_code for r in results) == [200, 401]
+    assert calls == [1]
+    data = next(r.json() for r in results if r.status_code == 200)
+    assert data["remember_me"] is remember
+    headers = credential(ANDROID, data["token"])
+    assert android.get(root + "session", headers=headers).status_code == 200
+    assert android.post(root + "logout", headers=headers, json={}).status_code == 204
+    failure(android.get(root + "session", headers=headers))
+    _, query = cluster
+    assert query("fuel_ev_auth", "-c", "select count(*) from map_auth.users") == "1"

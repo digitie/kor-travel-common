@@ -351,3 +351,12 @@ const url = await auth.start(challenge, remember);
 웹은 같은 출처의 `/map-auth/{client}/`에만 요청한다. 콜백에서 fragment를 지우고 유효한 탭별 기록을 한 번만 소비한다. 허용한 복귀 경로만 복원한다. `await auth.exchange(code, verifier)`가 성공해도 `await auth.session()`에서 쿠키를 확인한 뒤 지도를 연다. 401은 null이고 잘못된 응답이나 장애는 예외다. `await auth.logout()`은 204와 401을 종료로 처리한다. 탭 간 전파와 페이지 복원 시 재검증은 앱이 담당한다.
 
 Fuel Android는 `createMapAuthClient("fuel-android", { origin, fetch: nativeFetch })`를 사용한다. origin은 신뢰하는 앱 설정의 Fuel API HTTPS 출처만 사용한다. Expo에서 PKCE를 만들고 `start` 후 기존 브라우저 콜백을 검증한다. `exchange`가 반환한 `remember_me`와 선택이 다르면 발급된 토큰으로 로그아웃한다. 일치하고 선택한 경우에만 SecureStore에 보관한다. `session(token)`과 `logout(token)`은 Bearer를 사용한다. 복귀 시 재검증과 삭제 실패 시 잠금은 앱이 담당한다.
+
+#### Android 네이티브 Google 로그인
+
+Expo 앱이 이 패키지를 직접 의존성에 넣으면 Android 빌드에서
+`expo-module.config.json`의 KTGoogleSignIn 모듈을 자동으로 연결한다.
+웹 OAuth 클라이언트 ID와 1회용 nonce는 로그인할 때 서버에서 받는다.
+`signInAndroidGoogle({clientId, nonce, bridge})`의 반환값은 즉시 서버에 전달하며
+저장하거나 기록하지 않는다. 로그아웃 시에는 `bridge?.clear()`로 기기의
+Credential Manager 상태를 비운다. 사용자가 취소한 경우 다시 로그인 화면을 열지 않는다.

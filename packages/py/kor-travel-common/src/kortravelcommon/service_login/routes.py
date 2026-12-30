@@ -140,3 +140,36 @@ async def map_callback(request: Request, db: MapSession) -> RedirectResponse:
     code = query.get("code") if len(query.getlist("code")) == 1 and "error" not in query else None
     destination = await auth.callback(request.app.state.config, db, client, query["state"], code)
     return RedirectResponse(destination, status_code=303)
+
+
+class NativeStart(_StrictBody):
+    remember_me: bool
+
+
+class NativeExchange(_StrictBody):
+    nonce: Proof
+    id_token: str = Field(min_length=1, max_length=8192, repr=False)
+
+
+@router.post("/native-start")
+async def native_start(
+    request: Request, client: Client, body: NativeStart, db: MapSession
+) -> dict[str, str]:
+    if client != "fuel-android":
+        raise Denied
+    return {
+        "client_id": request.app.state.config.client_id,
+        "nonce": await auth.native_start(db, body.remember_me),
+    }
+
+
+@router.post("/native-exchange", response_model=AndroidSession)
+async def native_exchange(
+    request: Request, client: Client, body: NativeExchange, db: MapSession
+) -> JSONResponse:
+    if client != "fuel-android":
+        raise Denied
+    token, remember = await auth.native_exchange(
+        request.app.state.config, db, body.nonce, body.id_token
+    )
+    return JSONResponse({"authenticated": True, "remember_me": remember, "token": token})

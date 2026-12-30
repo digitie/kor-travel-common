@@ -10,6 +10,8 @@
   ],
   "files": [
     "dist",
+    "android-google",
+    "expo-module.config.json",
     "ai-search.css",
     "dagster.css",
     "ops-log-console.css",

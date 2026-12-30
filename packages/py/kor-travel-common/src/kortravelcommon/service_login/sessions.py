@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import google
+from . import google, native
 from .credentials import Client, Denied
 from .models import MapGrant, MapUser
 from .settings import Settings
@@ -58,18 +58,7 @@ async def start(
     config: Settings, db: AsyncSession, client: Client, challenge: str, remember: bool
 ) -> str:
     config.target(client)
-    # Bound cleanup per login. Expired rows are never accepted, even before removal.
-    expired = (
-        select(MapGrant.digest)
-        .where(MapGrant.expires_at <= func.now())
-        .order_by(MapGrant.expires_at)
-        .limit(64)
-    )
-    await db.execute(
-        delete(MapGrant)
-        .where(MapGrant.digest.in_(expired))
-        .execution_options(synchronize_session=False)
-    )
+    await _cleanup(db)
     state = _mint(db, client, "state", remember, 600, challenge)
     # Google's proof is independent of the app proof. Never expose the app challenge to Google.
 
@@ -121,16 +110,7 @@ async def callback(
         identity = google.verified_identity(info)
     except (ValueError, TypeError, httpx.HTTPError):
         return failed
-    # 식별자는 이 저장소의 Google sub뿐이다. 동시 최초 로그인도 같은 내부 ID를 받는다.
-    create = insert(MapUser).values(google_sub=identity.sub, verified_email=identity.verified_email)
-    user_id = (
-        await db.execute(
-            create.on_conflict_do_update(
-                index_elements=[MapUser.google_sub],
-                set_={"verified_email": identity.verified_email},
-            ).returning(MapUser.id)
-        )
-    ).scalar_one()
+    user_id = await _upsert(db, identity)
     ticket = _mint(db, client, "code", row.remember, 90, row.challenge, user_id)
     await db.commit()
     return destination + "map_code=" + ticket
@@ -146,6 +126,12 @@ async def exchange(db: AsyncSession, client: Client, code: str, verifier: str) -
     if row is None or row.user_id is None:
         raise Denied
     remember, user_id = row
+    return await _issue(db, client, user_id, remember)
+
+
+async def _issue(
+    db: AsyncSession, client: Client, user_id: UUID, remember: bool
+) -> tuple[str, bool]:
     # 교환을 완료한 경우에만 마지막 로그인 시각을 세션과 함께 확정한다.
     await db.execute(
         update(MapUser).where(MapUser.id == user_id).values(last_login_at=func.clock_timestamp())
@@ -166,3 +152,73 @@ async def session(db: AsyncSession, client: Client, token: str) -> bool:
 async def logout(db: AsyncSession, client: Client, token: str) -> None:
     await db.execute(delete(MapGrant).where(*_match(client, "session", token)))
     await db.commit()
+
+
+async def _upsert(db: AsyncSession, identity: google.Identity) -> UUID:
+    # 식별자는 이 저장소의 Google sub뿐이다. 동시 최초 로그인도 같은 내부 ID를 받는다.
+    create = insert(MapUser).values(google_sub=identity.sub, verified_email=identity.verified_email)
+    user_id = (
+        await db.execute(
+            create.on_conflict_do_update(
+                index_elements=[MapUser.google_sub],
+                set_={"verified_email": identity.verified_email},
+            ).returning(MapUser.id)
+        )
+    ).scalar_one()
+    return user_id
+
+
+async def native_start(db: AsyncSession, remember: bool) -> str:
+    # No map.* prefix. Browser state and Android challenges are disjoint.
+    await _cleanup(db)
+    nonce = secrets.token_urlsafe(32)
+    db.add(
+        MapGrant(
+            digest=_digest(nonce),
+            client="fuel-android",
+            kind="state",
+            challenge=google.challenge(nonce),
+            remember=remember,
+            expires_at=func.now() + timedelta(minutes=5),
+        )
+    )
+    await db.commit()
+    return nonce
+
+
+async def native_exchange(
+    config: Settings, db: AsyncSession, nonce: str, id_token: str
+) -> tuple[str, bool]:
+    result = await db.execute(
+        delete(MapGrant)
+        .where(
+            *_match("fuel-android", "state", nonce), MapGrant.challenge == google.challenge(nonce)
+        )
+        .returning(MapGrant.remember)
+    )
+    remember = result.scalar_one_or_none()
+    await db.commit()
+    if remember is None:
+        raise Denied
+    try:
+        identity = await native.verify_google_id_token(
+            id_token, client_id=config.client_id, nonce=nonce
+        )
+    except ValueError:
+        raise Denied from None
+    return await _issue(db, "fuel-android", await _upsert(db, identity), remember)
+
+
+async def _cleanup(db: AsyncSession) -> None:
+    # Bound cleanup per login. Expired rows are never accepted, even before removal.
+    expired = (
+        select(MapGrant.digest)
+        .where(MapGrant.expires_at <= func.now())
+        .order_by(MapGrant.expires_at)
+        .limit(64)
+    )
+    await db.execute(
+        delete(MapGrant)
+        .where(MapGrant.digest.in_(expired))
+        .execution_options(synchronize_session=False)
+    )

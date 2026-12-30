@@ -25,6 +25,45 @@ export type WebMapClient = "fuel" | "ev" | "parking" | "forest";
 export type MapSession = { authenticated: true; remember_me: boolean };
 export type AndroidSession = MapSession & { token: string };
 
+export interface AndroidGoogleBridge {
+  signIn(clientId: string, nonce: string): Promise<string>;
+  clear(): Promise<void>;
+}
+
+type GoogleErrorCode = "CANCELLED" | "UNAVAILABLE" | "FAILED";
+
+function googleError(code: GoogleErrorCode) {
+  return Object.assign(new Error("Android Google 로그인 오류"), { code });
+}
+
+function nonBlank(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !/\s/.test(value);
+}
+
+// 세션 토큰과 크기 제한이 다르다. 서명과 클레임은 서버에서 검증한다.
+function validIdToken(value: unknown): value is string {
+  return nonBlank(value) && value.length <= 8192;
+}
+
+export async function signInAndroidGoogle({ clientId, nonce, bridge }: {
+  clientId: string;
+  nonce: string;
+  bridge: AndroidGoogleBridge | null;
+}): Promise<string> {
+  if (!bridge) throw googleError("UNAVAILABLE");
+  if (!nonBlank(clientId) || !nonBlank(nonce)) throw googleError("FAILED");
+  let idToken: string;
+  try {
+    idToken = await bridge.signIn(clientId, nonce);
+  } catch (error) {
+    // 네이티브 예외의 메시지와 원본 응답은 호출자에게 전달하지 않는다.
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    throw googleError(code === "CANCELLED" || code === "UNAVAILABLE" ? code : "FAILED");
+  }
+  if (!validIdToken(idToken)) throw googleError("FAILED");
+  return idToken;
+}
+
 type Transport = (url: string, init: RequestInit) => Promise<Pick<Response, "status" | "json">>;
 type AndroidOptions = { origin: string; fetch: Transport };
 
@@ -34,6 +73,14 @@ interface MapAuthClient<T extends [] | [token: string], S extends MapSession> {
   session(...args: T): Promise<MapSession | null>;
   logout(...args: T): Promise<void>;
 }
+
+interface AndroidMapAuthClient extends MapAuthClient<[token: string], AndroidSession> {
+  nativeStart(remember: boolean): Promise<{ client_id: string; nonce: string }>;
+  nativeExchange(idToken: string, nonce: string): Promise<AndroidSession>;
+}
+
+type Action = "start" | "exchange" | "session" | "logout" | "native-start" | "native-exchange";
+const unsupportedStart = Symbol("native-start 404");
 
 function invalid(): never {
   throw new Error("지도 로그인 응답 오류");
@@ -48,6 +95,13 @@ function parseSession(value: unknown): MapSession {
 
 function validToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9._~-]{1,1024}$/.test(value);
+}
+
+function parseAndroidSession(data: object | null): AndroidSession {
+  const session = parseSession(data);
+  if (!data || !("token" in data) || !validToken(data.token)) invalid();
+  const { token } = data;
+  return { ...session, token };
 }
 
 function checkProof(value: string) {
@@ -66,7 +120,7 @@ function googleUrl(value: unknown) {
 
 /** 웹은 같은 출처의 쿠키만, Android는 앱 설정에서 받은 HTTPS 출처와 Bearer만 사용한다. */
 export function createMapAuthClient(client: WebMapClient, options?: { fetch?: Transport }): MapAuthClient<[], MapSession>;
-export function createMapAuthClient(client: "fuel-android", options: AndroidOptions): MapAuthClient<[token: string], AndroidSession>;
+export function createMapAuthClient(client: "fuel-android", options: AndroidOptions): AndroidMapAuthClient;
 export function createMapAuthClient(
   client: WebMapClient | "fuel-android",
   options?: { origin?: string; fetch?: Transport },
@@ -83,7 +137,7 @@ export function createMapAuthClient(
   const root = origin + "/map-auth/" + client + "/";
   const send = options?.fetch ?? fetch;
 
-  async function request(action: "start" | "exchange" | "session" | "logout", body?: object, token?: string) {
+  async function request(action: Action, body?: object, token?: string) {
     const bearer = native && (action === "session" || action === "logout");
     if (bearer && !validToken(token)) throw new Error("Android 세션 오류");
     const controller = new AbortController();
@@ -104,6 +158,7 @@ export function createMapAuthClient(
         },
         body: body && JSON.stringify(body),
       });
+      if (action === "native-start" && response.status === 404) throw unsupportedStart;
       if (response.status === 401 && (action === "session" || action === "logout")) return null;
       if (action === "logout") return response.status === 204 ? null : invalid();
       if (response.status !== 200) invalid();
@@ -115,7 +170,7 @@ export function createMapAuthClient(
     }
   }
 
-  return {
+  const auth = {
     async start(challenge: string, remember: boolean) {
       checkProof(challenge);
       return googleUrl(await request("start", { code_challenge: challenge, ...rememberPayload(remember) }));
@@ -124,11 +179,7 @@ export function createMapAuthClient(
       checkProof(code);
       checkProof(verifier);
       const data = await request("exchange", { code, code_verifier: verifier });
-      const session = parseSession(data);
-      if (!native) return session;
-      if (!data || !("token" in data) || !validToken(data.token)) invalid();
-      const { token } = data;
-      return { ...session, token };
+      return native ? parseAndroidSession(data) : parseSession(data);
     },
     async session(token?: string) {
       const data = await request("session", undefined, token);
@@ -136,6 +187,29 @@ export function createMapAuthClient(
     },
     async logout(token?: string) {
       await request("logout", {}, token);
+    },
+  };
+
+  if (!native) return auth;
+  return {
+    ...auth,
+    async nativeStart(remember: boolean) {
+      try {
+        const data = await request("native-start", rememberPayload(remember));
+        if (!data || !("client_id" in data) || !nonBlank(data.client_id) ||
+            !("nonce" in data) || !nonBlank(data.nonce)) invalid();
+        return { client_id: data.client_id, nonce: data.nonce };
+      } catch (error) {
+        throw googleError(error === unsupportedStart ? "UNAVAILABLE" : "FAILED");
+      }
+    },
+    async nativeExchange(idToken: string, nonce: string) {
+      if (!validIdToken(idToken) || !nonBlank(nonce)) throw googleError("FAILED");
+      try {
+        return parseAndroidSession(await request("native-exchange", { id_token: idToken, nonce }));
+      } catch {
+        throw googleError("FAILED");
+      }
     },
   };
 }

@@ -1,5 +1,6 @@
 ## UI · tokens · toast 1.19.0 · Python 1.20.0 후보
 
+- Android에서는 Credential Manager로 계정을 선택하고 서버가 Google 서명, 대상 앱, 만료, 일회용 nonce와 검증된 이메일을 확인한다. 기존 웹 OAuth는 유지한다.
 - 개발 도구의 minimatch를 11.0.31로 갱신했다(#379).
 - Google 로그인과 로그인 유지 선택을 웹과 Android가 함께 사용한다. 기존 화면은 새 경로를 가져올 때까지 그대로 동작한다.
 - Python의 선택 기능 `service-login`은 Transport에서 Fuel·EV·Parking Radar 계정을 공유하고 앱별 세션을 분리한다. Forest는 자체 DB를 사용한다. PinVi는 기존 세션을 유지하면서 Google 인증 모듈을 쓴다.

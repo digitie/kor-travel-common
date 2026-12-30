@@ -328,3 +328,9 @@ Forest는 fr-api와 `forest_auth`를 단독으로 사용한다. 공개망에서 
 DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PKCE_SECRET을 주입한다.
 인증 DB는 해당 호스트에서만 sql/provision.sql의 auth_store를 지정해 준비한다.
 기존 DB는 같은 스크립트로 허용 클라이언트를 갱신한다.
+
+Android에서 Google이 발급한 ID 토큰을 받을 때는
+`service_login.native.verify_google_id_token`을 사용한다. 서버가 발행한 nonce를
+한 번만 소비하고 서버 설정에서 웹 클라이언트 ID를 읽어 전달한다.
+Fuel Android는 `/map-auth/fuel-android/native-start`와 `native-exchange`를 사용한다.
+PinVi는 회원과 세션 수명 정책을 그대로 유지한다.
