@@ -76,7 +76,8 @@ jobs:
   tools:
     name: tools (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # main 전체 검사와 회귀 시험이 15분에 근접해 작업 정리 시간까지 확보한다.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
