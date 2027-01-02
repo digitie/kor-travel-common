@@ -57,6 +57,35 @@ def test_vworld_sdk_is_used_and_original_coordinate_order_is_preserved(monkeypat
         client.close()
 
 
+@pytest.mark.parametrize("road_first", [True, False])
+@pytest.mark.parametrize(
+    "parcel_code, expected", [("5115010100", "5115010100"), ("2220001", None), ("", None)]
+)
+def test_vworld_legal_dong_code_comes_only_from_the_parcel(road_first, parcel_code, expected):
+    items = [
+        {
+            "type": kind,
+            "text": kind,
+            "structure": {"level4LC": code, "level4AC": "5115051000"},
+        }
+        for kind, code in (("road", "2220001"), ("parcel", parcel_code))
+    ]
+
+    class Both(Vworld):
+        async def get_address(self, point, **kwargs):
+            result = items if road_first else items[::-1]
+            return {"response": {"status": "OK", "result": result}}
+
+    client = VworldKakaoAddressResolver(vworld_key="SECRET", kakao_key=None, vworld_factory=Both)
+    client._pace = lambda: None
+    try:
+        address = client.reverse(AddressTarget("a", 127, 37))["address"]
+        assert address.get("legal_dong_code") == expected
+        assert address["admin_dong_code"] == "5115051000"
+    finally:
+        client.close()
+
+
 def test_kakao_fallback_queries_address_and_both_region_types(monkeypatch):
     monkeypatch.setattr(Vworld, "fail", True)
     calls = []

@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
@@ -133,13 +134,13 @@ class VworldKakaoAddressResolver(AddressResolver):
                     value = _text(structure.get(source))
                     if value:
                         region[name] = value
-                for source, name in (
-                    ("level4LC", "legal_dong_code"),
-                    ("level4AC", "admin_dong_code"),
-                ):
-                    value = _text(structure.get(source))
-                    if value:
-                        address[name] = value
+                admin_code = _text(structure.get("level4AC"))
+                if admin_code:
+                    address["admin_dong_code"] = admin_code
+                # 도로명 항목의 level4LC는 7자리 도로명 코드다. 지번 항목만 법정동 코드다.
+                legal_code = _text(structure.get("level4LC"))
+                if kind == "parcel" and legal_code and re.fullmatch("[0-9]{10}", legal_code):
+                    address["legal_dong_code"] = legal_code
         full = address.get("road_address") or address.get("parcel_address")
         if not full:
             raise ReverseAddressError("vworld_invalid_response")
